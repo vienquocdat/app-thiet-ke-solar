@@ -8,7 +8,8 @@ const ManXepPin = (() => {
   const MAU_MAI = { 'be-tong': '#1f6fbf', ton: '#8e44ad' };
 
   let hs, luuSau, kv = null, cfg, tp, dsTamPin, dsNC = [], loi = new Map();
-  let chonId = null, cheDoThem = false;
+  const HIT_M = 0.15;   // thả lệch trong khoảng này thì tấm tự về chỗ vừa
+  let chonId = null, cheDoThem = false, nhac = '';
   let vungBang, vungCongCu, vungTong, oGoiY, nutThem, nutXoay, nutXoa;
 
   const SO = XepPin.SO;
@@ -18,7 +19,7 @@ const ManXepPin = (() => {
   const coTheXep = () => cfgDu() && tpDu();
 
   async function ve(v, hoSo, hamLuu) {
-    hs = hoSo; luuSau = hamLuu; chonId = null; cheDoThem = false;
+    hs = hoSo; luuSau = hamLuu; chonId = null; cheDoThem = false; nhac = '';
     if (kv) { kv.ngatKetNoi(); kv = null; }
     const f = hs.mai ? ManVeMai.boDoiCuaHoSo(hs) : null;
     const dsMang = (hs.mai ? hs.mai.mangMai : []).filter(m => m.diem.length >= 3);
@@ -39,7 +40,7 @@ const ManXepPin = (() => {
     dungNguCanh();
 
     oGoiY = TI.el('div', { class: 'goi-y-ve' });
-    nutThem = TI.el('button', { type: 'button', onclick: () => { cheDoThem = !cheDoThem; if (cheDoThem) chonId = null; capNhatNut(); kv.veLai(); } }, ...Icon.chu('plus', 'Thêm tấm'));
+    nutThem = TI.el('button', { type: 'button', onclick: () => { cheDoThem = !cheDoThem; nhac = ''; if (cheDoThem) chonId = null; capNhatNut(); kv.veLai(); } }, ...Icon.chu('plus', 'Thêm tấm'));
     nutXoay = TI.el('button', { type: 'button', hidden: true, onclick: xoayTam }, ...Icon.chu('rotate', 'Xoay'));
     nutXoa = TI.el('button', { type: 'button', hidden: true, onclick: xoaTam }, ...Icon.chu('trash', 'Xóa'));
     const khung = TI.el('div', { class: 'khung-ve khung-mat-bang' }, oGoiY,
@@ -50,7 +51,12 @@ const ManXepPin = (() => {
       TI.el('div', { class: 'nut-noi-trai' }, nutThem, nutXoay, nutXoa));
     vungBang = TI.el('div', { class: 'bang-ve' });
     vungCongCu = TI.el('div', { class: 'cong-cu-ve hang-nut-cong-cu' });
-    v.replaceChildren(BoCucVe.dung({ khung, congCu: vungCongCu, ben: [veChonTamPin(), vungBang] }));
+    // 1–2 mảng mái: hàng − / + nằm ngay trên khung vẽ; nhiều hơn thì để trong bảng bên dưới cho khỏi lấn chỗ.
+    const demTren = dsNC.length <= 2;
+    vungDem = TI.el('div', { class: 'dem-tam' });
+    const bo = BoCucVe.dung({ tren: demTren ? vungDem : null, khung, congCu: vungCongCu, ben: [veChonTamPin(), demTren ? null : vungDem, vungBang].filter(Boolean) });
+    if (demTren) bo.style.setProperty('--cao-tren', `${dsNC.length * 66}px`);
+    v.replaceChildren(bo);
 
     kv = taoKhungVe(khung, { ve: veMatBang, cham, batDauKeo });
     const tatCa = dsNC.flatMap(nc => nc.P);
@@ -166,9 +172,10 @@ const ManXepPin = (() => {
 
   function capNhatGoiY() {
     if (!oGoiY) return;
-    oGoiY.textContent = !coTheXep() ? 'Thiếu số liệu nên chưa xếp được tấm (xem ô vàng trong bảng thông số).'
+    oGoiY.classList.toggle('canh-bao-do', !!nhac);
+    oGoiY.textContent = nhac ? nhac : !coTheXep() ? 'Thiếu số liệu nên chưa xếp được tấm (xem ô vàng trong bảng thông số).'
       : cheDoThem ? 'Chạm vào mái để đặt thêm tấm. Bấm "+ Thêm tấm" lần nữa để thôi.'
-        : chonId ? 'Kéo tấm để dời · dùng nút Xoay / Xóa ở dưới'
+        : chonId ? 'Tấm này vừa chỗ. Kéo để dời, hoặc dùng nút Xoay / Xóa.'
           : 'Chạm tấm để chọn · kéo tấm để dời · 2 ngón để phóng to';
   }
   function capNhatNut() {
@@ -176,6 +183,44 @@ const ManXepPin = (() => {
     nutThem.disabled = !coTheXep();
     nutXoay.hidden = nutXoa.hidden = !chonId;
     capNhatGoiY();
+  }
+
+  // ---------- Vừa hay không vừa ----------
+  const cm = (x) => Math.max(1, Math.round(Math.abs(x) * 100));
+  // Câu cảnh báo cho tấm đang chọn: vì sao không vừa và dời bao nhiêu thì vừa (hướng nói theo màn hình).
+  function xetTam(tam) {
+    if (!tam || !loi.has(tam.id)) { nhac = ''; return null; }
+    const nc = dsNC.find(n => n.mang.id === tam.mang), ly = loi.get(tam.id).join(', ');
+    const d = nc && XepPin.dichChoVua(nc, tam, tamCua(), cfg, tp);
+    if (!d || (!d.du && !d.dv)) { nhac = `Không đủ chỗ: ${ly}. Dời tấm sang chỗ khác.`; return null; }
+    const a = nc.H.sangChung([tam.u, tam.v]), b = nc.H.sangChung([tam.u + d.du, tam.v + d.dv]), x = b[0] - a[0], y = b[1] - a[1];
+    const dich = [Math.abs(x) >= 0.005 ? `sang ${x > 0 ? 'phải' : 'trái'} ${cm(x)} cm` : '', Math.abs(y) >= 0.005 ? `${y > 0 ? 'xuống' : 'lên'} ${cm(y)} cm` : ''].filter(Boolean);
+    nhac = `Thiếu ${cm(Math.hypot(d.du, d.dv))} cm: ${ly}. Dời ${dich.join(', ')} là vừa.`;
+    return d;
+  }
+  // Thả tấm: lệch ít thì tự về chỗ vừa, lệch nhiều thì để nguyên và cảnh báo.
+  function hitVaoCho(tam) {
+    kiemTraLai();
+    const d = xetTam(tam);
+    if (d && Math.hypot(d.du, d.dv) <= HIT_M) { tam.u += d.du; tam.v += d.dv; kiemTraLai(); xetTam(tam); }
+  }
+  const soTamCua = (nc) => tamCua().filter(t => t.mang === nc.mang.id).length;
+  function themMot(nc) {
+    const huong = nc.mang.xep.huong, kia = huong === 'doc' ? 'ngang' : 'doc';
+    const ten = { doc: 'dọc', ngang: 'ngang' };
+    let t = XepPin.timCho(nc, tamCua(), cfg, tp, huong);
+    if (!t) {
+      t = XepPin.timCho(nc, tamCua(), cfg, tp, kia);
+      if (!t) { TI.thongBao('Hết chỗ, không đặt thêm được tấm nào.', 'loi'); return; }
+      TI.thongBao(`Hết chỗ tấm ${ten[huong]}, đã đặt 1 tấm ${ten[kia]}.`);
+    }
+    tamCua().push(t); chonId = t.id; sauKhiDoi();
+  }
+  function botMot(nc) {      // bớt tấm đang chọn; không chọn thì bớt tấm cuối, tấm lỗi trước
+    const ds = tamCua().filter(t => t.mang === nc.mang.id);
+    const t = ds.find(x => x.id === chonId) || ds.find(x => loi.has(x.id)) || [...ds].sort((a, b) => b.v - a.v || b.u - a.u)[0];
+    if (!t) return;
+    hs.xepPin.tam = tamCua().filter(x => x !== t); chonId = null; sauKhiDoi();
   }
 
   // ---------- Chạm / kéo ----------
@@ -198,29 +243,36 @@ const ManXepPin = (() => {
       const [u, v] = nc.H.sangRieng(w);
       const tam = { id: TI.taoId('tam'), mang: nc.mang.id, u: lam(u), v: lam(v), huong: nc.mang.xep.huong };
       tamCua().push(tam); chonId = tam.id;
-      sauKhiDoi();
-      if (loi.has(tam.id)) TI.thongBao('Tấm mới bị lỗi: ' + loi.get(tam.id).join(', '), 'loi');
+      hitVaoCho(tam); sauKhiDoi();
       return;
     }
     const t = tamTai(w);
     chonId = t ? t.tam.id : null;
-    capNhatNut(); veTong(); kv.veLai();
+    xetTam(t && t.tam); capNhatNut(); veTong(); kv.veLai();
   }
 
   function batDauKeo(p) {
     if (cheDoThem) return null;
     const w0 = kv.T(p), t = tamTai(w0);
     if (!t) return null;
-    const { tam, nc } = t, bd = { u: tam.u, v: tam.v }, l0 = nc.H.sangRieng(w0);
+    const { tam, nc } = t, bd = { u: tam.u, v: tam.v, mang: tam.mang }, l0 = nc.H.sangRieng(w0);
+    const tam0 = nc.H.sangChung([tam.u, tam.v]), lech = [tam0[0] - w0[0], tam0[1] - w0[1]];
     chonId = tam.id; capNhatNut();
     return {
       keo(q) {
-        const l = nc.H.sangRieng(kv.T(q));
-        // làm tròn quãng kéo (1 cm), không làm tròn vị trí → kéo đi rồi kéo về đúng chỗ cũ
-        tam.u = bd.u + lam(l[0] - l0[0]); tam.v = bd.v + lam(l[1] - l0[1]);
-        kiemTraLai();
+        const w = kv.T(q), tamMoi = [w[0] + lech[0], w[1] + lech[1]];
+        const sang = dsNC.find(n => n !== nc && HH.namTrong(tamMoi, n.P) && !HH.namTrong(tamMoi, nc.P));
+        if (sang) {          // kéo sang mảng mái khác
+          const l = sang.H.sangRieng(tamMoi);
+          tam.mang = sang.mang.id; tam.u = lam(l[0]); tam.v = lam(l[1]);
+        } else {
+          const l = nc.H.sangRieng(w);
+          // làm tròn quãng kéo (1 cm), không làm tròn vị trí → kéo đi rồi kéo về đúng chỗ cũ
+          tam.mang = bd.mang; tam.u = bd.u + lam(l[0] - l0[0]); tam.v = bd.v + lam(l[1] - l0[1]);
+        }
+        kiemTraLai(); xetTam(tam); capNhatGoiY();
       },
-      tha() { sauKhiDoi(); },
+      tha() { hitVaoCho(tam); sauKhiDoi(); },
     };
   }
   const lam = (n) => Math.round(n * 100) / 100; // làm tròn 1 cm
@@ -228,14 +280,40 @@ const ManXepPin = (() => {
   function xoayTam() {
     const tam = tamCua().find(t => t.id === chonId); if (!tam) return;
     tam.huong = tam.huong === 'doc' ? 'ngang' : 'doc';
-    sauKhiDoi();
-    if (loi.has(tam.id)) TI.thongBao('Sau khi xoay: ' + loi.get(tam.id).join(', '), 'loi');
+    hitVaoCho(tam); sauKhiDoi();
   }
   function xoaTam() {
     hs.xepPin.tam = tamCua().filter(t => t.id !== chonId); chonId = null; sauKhiDoi();
   }
 
-  function sauKhiDoi() { kiemTraLai(); luuSau(); capNhatNut(); veTong(); kv.veLai(); }
+  function sauKhiDoi() {
+    kiemTraLai(); xetTam(tamCua().find(t => t.id === chonId));
+    luuSau(); capNhatNut(); capNhatDem(); veTong(); kv.veLai();
+  }
+  // Hàng − số tấm + cho từng mảng mái
+  let vungDem = null;
+  function dungDem() {
+    const nut = (icon, ten, viec) => TI.el('button', { type: 'button', 'aria-label': ten, title: ten, onclick: viec }, Icon(icon, { co: 22 }));
+    vungDem.replaceChildren(...dsNC.map(nc => {
+      const id = nc.mang.id, lay = () => dsNC.find(n => n.mang.id === id), ten = nc.mang.ten || 'Mảng mái';
+      return TI.el('div', { class: 'hang-dem', 'data-mang': id },
+        TI.el('div', {}, TI.el('b', {}, ten), TI.el('small', {}, '')),
+        nut('minus', `Bớt 1 tấm ở ${ten}`, () => botMot(lay())), TI.el('output', {}, ''), nut('plus', `Thêm 1 tấm ở ${ten}`, () => themMot(lay())));
+    }));
+    capNhatDem();
+  }
+  function capNhatDem() {
+    if (!vungDem) return;
+    const xoaHet = vungCongCu.querySelector('.nut-xoa-het'); if (xoaHet) xoaHet.disabled = !tamCua().length;
+    for (const h of vungDem.children) {
+      const nc = dsNC.find(n => n.mang.id === h.dataset.mang); if (!nc) continue;
+      const n = soTamCua(nc), [bot, them] = h.querySelectorAll('button');
+      h.querySelector('output').textContent = n;
+      h.querySelector('small').textContent = tp && SO(tp.congSuatW) ? `${TI.soVN(n * tp.congSuatW / 1000, 2)} kWp` : '';
+      bot.disabled = !n; them.disabled = !coTheXep() || !khungNangDu(nc);
+    }
+    vungBang.querySelectorAll('[data-so-tam]').forEach(o => { const nc = dsNC.find(n => n.mang.id === o.dataset.soTam); if (nc) o.textContent = `${soTamCua(nc)} tấm`; });
+  }
 
   // ---------- Bảng dưới mặt bằng ----------
   function tuXepMang(nc) {
@@ -250,10 +328,11 @@ const ManXepPin = (() => {
           chonId = null; sauKhiDoi(); veBang();
           TI.thongBao(`Đã xếp ${tamCua().length} tấm`);
         } }, ...Icon.chu('solar-panel', 'Tự xếp tất cả')),
-        TI.el('button', { type: 'button', class: 'nut', disabled: !tamCua().length, onclick: () => {
+        TI.el('button', { type: 'button', class: 'nut nut-xoa-het', disabled: !tamCua().length, onclick: () => {
           if (!confirm('Xóa hết tấm pin trên mọi mảng?')) return;
           hs.xepPin.tam = []; chonId = null; sauKhiDoi(); veBang();
         } }, ...Icon.chu('trash', 'Xóa hết')));
+    dungDem();
     const nd = [
       TI.el('p', { class: 'mo nho' }, 'Vạch cam là "cạnh xếp hàng": các hàng tấm chạy song song cạnh này. Mái dốc nên chọn cạnh thấp (máng nước). Nét đứt là đường chừa mép.'),
     ];
@@ -310,7 +389,7 @@ const ManXepPin = (() => {
         hs.xepPin.tam = tamCua().filter(t => t.mang !== m.id); chonId = null; sauKhiDoi(); veBang();
       } }, 'Xóa tấm mảng này')));
     return TI.el('details', { class: 'nhom' },
-      TI.el('summary', {}, TI.el('span', {}, m.ten || 'Mảng mái'), TI.el('span', { class: 'nhan' }, `${n} tấm`)),
+      TI.el('summary', {}, TI.el('span', {}, m.ten || 'Mảng mái'), TI.el('span', { class: 'nhan', 'data-so-tam': m.id }, `${n} tấm`)),
       TI.el('div', { class: 'nhom-noi-dung' }, ...noiDung));
   }
 
@@ -340,5 +419,14 @@ const ManXepPin = (() => {
 
   // Dùng cho kiểm thử
   const _trangThai = () => ({ kv, chonId, cheDoThem, soLoi: loi.size, loi: [...loi.entries()], tam: hs.xepPin.tam, dsNC, tp });
-  return { ve, _trangThai };
+  // Số tấm đặt chưa hợp lệ của 1 hồ sơ (bước Báo giá dùng để nhắc).
+  async function demLoi(h) {
+    const f = h.mai && h.xepPin && h.xepPin.tam.length ? ManVeMai.boDoiCuaHoSo(h) : null;
+    if (!f) return 0;
+    const c = {}; for (const k of CFG) c[k] = await DuLieu.giaTri('cau-hinh', k);
+    const t = (await DuLieu.lay('tam-pin')).bang.dong.find(d => d.model === h.xepPin.maTamPin);
+    if (!t || !SO(t.daiMm) || !SO(t.rongMm) || !CFG.every(k => SO(c[k]))) return 0;
+    return XepPin.kiemTra(XepPin.nguCanh(h.mai, f), h.xepPin.tam, c, t).size;
+  }
+  return { ve, demLoi, _trangThai };
 })();

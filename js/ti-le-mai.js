@@ -80,6 +80,90 @@ const TiLeMai = (() => {
     return Math.hypot(y[0] - x[0], (y[1] - x[1]) / c);
   }
 
+  // ---------- Mái nhiều góc, các góc đều vuông (chữ L, khuyết ban công…) ----------
+  // Hai họ cạnh vuông góc nhau (chẵn, lẻ). Nắn ảnh theo 2 cặp đường xa nhau nhất, rồi tìm tỉ lệ từng chiều
+  // theo số đo. Cộng các cạnh cùng chiều để kiểm tra mái có khép kín không và chỉ ra cạnh đáng nghi.
+  // Trả về null (không phải mái vuông góc) | { thieuTruc } | { f, canhBao, khop, nghi }.
+  function giaiVuong(m, nguong) {
+    const d = m.diem, n = d.length;
+    if (n < 6 || n % 2) return null;
+    const ke = (i) => [d[i], d[(i + 1) % n]], dau = Math.sign(HH.dienTichCoDau(d));
+    let vong = 0;
+    for (let i = 0; i < n; i++) {
+      const [a, b] = ke(i), c = d[(i + 2) % n];
+      vong += dau * Math.sign((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]));
+    }
+    if (vong !== 4) return null;
+    const hoc = (t) => d.map((_, i) => i).filter(i => i % 2 === t);
+    const cap = (t) => {
+      const px = (i) => HH.kc(...ke(i)), ds = hoc(t).sort((a, b) => px(b) - px(a)), [p, q] = ke(ds[0]);
+      const xa = (i) => { const [a, b] = ke(i), g = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        return Math.abs((q[0] - p[0]) * (g[1] - p[1]) - (q[1] - p[1]) * (g[0] - p[0])) / px(ds[0]) * Math.sqrt(px(i)); };
+      return [ds[0], ds.slice(1).sort((a, b) => xa(b) - xa(a))[0]];
+    };
+    const giao = (i, j) => {
+      const [a, b] = ke(i), [c, e] = ke(j), r = [b[0] - a[0], b[1] - a[1]], s = [e[0] - c[0], e[1] - c[1]];
+      const x = r[0] * s[1] - r[1] * s[0];
+      if (Math.abs(x) < 1e-9) return null;
+      const k = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / x;
+      return [a[0] + r[0] * k, a[1] + r[1] * k];
+    };
+    const [A, B] = cap(0), [C, D] = cap(1), Q = [giao(A, C), giao(A, D), giao(B, D), giao(B, C)];
+    if (Q.some(q => !q) || !tuGiacTot(Q)) return null;
+    const g = nanChuNhat(Q, 1, 1); if (!g) return null;
+    const q = d.map(g), buoc = q.map((p, i) => [q[(i + 1) % n][0] - p[0], q[(i + 1) % n][1] - p[1]]);
+    const L = (i) => canhCua(m, i), l = (i) => Math.abs(buoc[i][i % 2]), s = (i) => Math.sign(buoc[i][i % 2]);
+
+    const kq = { canhBao: [], khop: '', nghi: null }, dai = [], k = [];
+    for (const t of [0, 1]) {
+      const ds = hoc(t), da = ds.filter(L);
+      if (!da.length) return { thieuTruc: true };
+      const tiLe = (so) => ds.reduce((x, i) => x + (so(i) || 0) * l(i), 0) / ds.reduce((x, i) => x + (so(i) ? l(i) ** 2 : 0), 0);
+      let so2 = L;
+      if (da.length === ds.length) {
+        const di = ds.filter(i => s(i) > 0).reduce((x, i) => x + L(i), 0), ve = ds.filter(i => s(i) < 0).reduce((x, i) => x + L(i), 0);
+        const lech = Math.abs(di - ve) / Math.max(di, ve) * 100;
+        if (lech > nguong) {
+          // Thử coi từng cạnh là gõ sai: cạnh nào sửa cho khép kín mà khớp ảnh nhất là cạnh đáng nghi.
+          const thu = ds.map(i => {
+            const can = L(i) - s(i) * (di - ve), so = (j) => (j === i ? can : L(j));
+            if (!(can > 0.1)) return null;
+            const kk = tiLe(so);
+            return { i, so, sai: ds.reduce((x, j) => x + (so(j) - kk * l(j)) ** 2, 0) };
+          }).filter(Boolean).sort((a, b) => a.sai - b.sai);
+          let chu = `Các cạnh không khép kín: một phía cộng lại ${so(Math.min(di, ve))} m, phía đối diện ${so(Math.max(di, ve))} m, lệch ${so(Math.abs(di - ve))} m.`;
+          if (thu.length && (thu.length < 2 || thu[1].sai > thu[0].sai * 1.4)) {
+            const i = thu[0].i, kk = tiLe((j) => (j === i ? null : L(j)));
+            so2 = thu[0].so; kq.nghi = i;
+            chu += ` Đo lại cạnh ${so(L(i))} m trước: trên ảnh cạnh này khoảng ${TI.soVN(kk * l(i), 1)} m.`;
+          }
+          kq.canhBao.push(chu);
+        } else kq.khop = `Cộng các cạnh thấy khép kín, lệch ${TI.soVN(lech, 1)}%.`;
+      }
+      k[t] = tiLe(so2);
+      for (const i of ds) dai[i] = so2(i) || l(i) * k[t];
+      // Chia phần lẻ còn lại vào các cạnh chưa đo (hoặc mọi cạnh) để hình khép kín.
+      const du = ds.reduce((x, i) => x + s(i) * dai[i], 0), chua = ds.filter(i => !so2(i)), tongChua = chua.reduce((x, i) => x + dai[i], 0);
+      const chia = tongChua > Math.abs(du) * 2 ? chua : ds, tong = chia.reduce((x, i) => x + dai[i], 0);
+      for (const i of chia) dai[i] -= s(i) * du * dai[i] / tong;
+    }
+    // Cạnh nào nắn xong mà vẫn xiên nhiều → không phải mái vuông góc.
+    if (buoc.some((b, i) => { const c = Math.abs(b[1 - i % 2]) * k[1 - i % 2]; return c > 0.35 * dai[i] && c > 0.5; })) return null;
+    if (kq.canhBao.length) kq.khop = '';
+
+    const P = [[0, 0]];
+    for (let i = 0; i < n - 1; i++) { const p = [...P[i]]; p[i % 2] += s(i) * dai[i]; P.push(p); }
+    const anh = q.map(p => [p[0] * k[0], p[1] * k[1]]), c1 = HH.trongTam(P), c2 = HH.trongTam(anh);
+    const dung = P.map(p => [p[0] - c1[0] + c2[0], p[1] - c1[1] + c2[1]]), goc = d.map(p => [...p]);
+    // Đúng góc mái thì lấy theo số đo; chỗ khác (vật cản) lấy theo ảnh đã nắn.
+    kq.f = (p) => {
+      const i = goc.findIndex(x => x[0] === p[0] && x[1] === p[1]);
+      if (i >= 0) return dung[i];
+      const x = g(p); return [x[0] * k[0], x[1] * k[1]];
+    };
+    return kq;
+  }
+
   // ---------- Giải từng mảng ----------
   // nen: phép đổi của mái khác đã đo (hoặc null). Trả về { f, ma, chu, canhBao }.
   function giaiMang(m, nen, nguong) {
@@ -117,6 +201,9 @@ const TiLeMai = (() => {
       else { kq.ma = 'chua-do'; kq.chu = n === 4 ? 'Gõ số đo bằng thước lên 2 cạnh kề nhau.' : 'Gõ số đo bằng thước lên cạnh dài nhất.'; }
       return kq;
     }
+    const vg = n === 4 ? null : giaiVuong(m, nguong);
+    if (vg && vg.f) return { ...kq, ...vg, f: epMatBang(m, vg.f), ma: 'du', rieng: true };
+    if (vg && !nen) { kq.ma = 'can-truc'; kq.chu = 'Gõ thêm số đo 1 cạnh vuông góc với cạnh vừa đo.'; return kq; }
     // Tỉ lệ chung theo các cạnh đã đo (bình phương nhỏ nhất).
     const goc0 = nen || ((p) => p);
     const l = (i) => doDaiThat(m, goc0, d[i], d[(i + 1) % n]);
@@ -149,6 +236,13 @@ const TiLeMai = (() => {
     return (p) => [p[0] * k, p[1] * k];
   }
 
+  // Xoay mặt bằng theo bước 90° để cùng chiều với ảnh: bên phải trên ảnh vẫn ở bên phải.
+  function cungChieuAnh(m, f) {
+    const c = HH.trongTam(m.diem), a = f(c), b = f([c[0] + 1, c[1]]);
+    const t = -Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / (Math.PI / 2)), co = [1, 0, -1, 0][(t % 4 + 4) % 4], si = [0, 1, 0, -1][(t % 4 + 4) % 4];
+    return t ? (p) => { const q = f(p); return [q[0] * co - q[1] * si, q[0] * si + q[1] * co]; } : f;
+  }
+
   // Đặt mảng có số đo riêng vào đúng chỗ trên mặt bằng chung: giữ kích thước, chỉ xoay và dời.
   function datVaoChung(m, g, chung, goc) {
     const G = m.diem.map(g), cg = HH.trongTam(G);
@@ -176,6 +270,7 @@ const TiLeMai = (() => {
     if (!SO(nguong)) nguong = LECH_MAC_DINH;
     const theo = new Map(), ds = M.mangMai;
     const chinh = ds.find(m => { const k = giaiMang(m, null, nguong); if (k.f) theo.set(m.id, k); return !!k.f; });
+    if (chinh) { const k = theo.get(chinh.id); k.f = cungChieuAnh(chinh, k.f); }
     const cu = chinh ? null : cachCu(M);
     const chung = chinh ? theo.get(chinh.id).f : cu;
     for (const m of ds) {

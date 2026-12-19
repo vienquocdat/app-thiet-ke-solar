@@ -121,6 +121,64 @@ const XepPin = (() => {
     return tot.map(p => ({ id: TI.taoId('tam'), mang: nc.mang.id, u: lam(p.u), v: lam(p.v), huong }));
   }
 
+  // Bộ kiểm tra nhanh 1 vị trí (u, v) cho 1 tấm, có tính khe hở với các tấm còn lại của mảng.
+  function boThu(nc, huong, dsTam, boId, cfg, tp) {
+    const { wu, dv } = kichThuoc(nc.mang, huong, tp), vd = vungDat(nc, chuaMep(nc.mang, cfg) - SAI_SO);
+    const khe = cfg.khoangHoGiuaTamM - SAI_SO;
+    const khac = dsTam.filter(t => t.mang === nc.mang.id && t.id !== boId).map(t => ({ u: t.u, v: t.v, ...kichThuoc(nc.mang, t.huong, tp) }));
+    const chamTam = (u, v) => khac.some(k => Math.abs(u - k.u) < (wu + k.wu) / 2 + khe && Math.abs(v - k.v) < (dv + k.dv) / 2 + khe);
+    const vua = (u, v) => !chamTam(u, v) && HH.namTronTrong(HH.hinhChuNhat(u, v, wu, dv, vd.them), vd.L) &&
+      !nc.chan.some(O => HH.chongNhau(HH.hinhChuNhat(u, v, wu, dv, cfg.chuaVatCanM - SAI_SO), O));
+    return { vua, khac, wu, dv };
+  }
+
+  // Tấm đang đặt không vừa: tìm quãng dời ngắn nhất để vừa, tối đa xa (m). Trả về { du, dv } hoặc null.
+  function dichChoVua(nc, tam, dsTam, cfg, tp, xa = 0.6) {
+    const { vua, khac, wu, dv } = boThu(nc, tam.huong, dsTam, tam.id, cfg, tp), B = 0.05, n = Math.round(xa / B), ds = [];
+    if (vua(tam.u, tam.v)) return { du: 0, dv: 0 };
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) if (Math.hypot(i, j) <= n) ds.push([i * B, j * B]);
+    // Thêm các vị trí sát khít: sát mép mái, sát vật cản, sát tấm bên cạnh (chỗ vừa đúng 1 tấm thì lưới 5 cm dò không trúng).
+    const mep = chuaMep(nc.mang, cfg), khe = cfg.khoangHoGiuaTamM, cvc = cfg.chuaVatCanM;
+    const khit = (truc, goc, nua) => {
+      const x = [goc];
+      for (const p of nc.L) x.push(p[truc] + mep + nua, p[truc] - mep - nua);
+      for (const O of nc.chan) { const c = O.map(p => p[truc]); x.push(Math.max(...c) + cvc + nua, Math.min(...c) - cvc - nua); }
+      for (const k of khac) { const c = truc ? k.v : k.u, w = (truc ? k.dv : k.wu) / 2 + khe + nua; x.push(c, c + w, c - w); }
+      return [...new Set(x.map(v => Math.round((v - goc) * 1e4) / 1e4))].filter(v => Math.abs(v) <= xa);
+    };
+    const U = khit(0, tam.u, wu / 2), V = khit(1, tam.v, dv / 2);
+    for (const a of U) for (const b of V) ds.push([a, b]);
+    ds.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    const t = ds.find(([a, b]) => vua(tam.u + a, tam.v + b));
+    if (!t) return null;
+    let [a, b] = t;            // rút ngắn dần tới từng cm
+    for (let k = 0; k < 2; k++) {
+      while (Math.abs(a) > 0.004) { const x = a - Math.sign(a) * Math.min(0.01, Math.abs(a)); if (!vua(tam.u + x, tam.v + b)) break; a = x; }
+      while (Math.abs(b) > 0.004) { const y = b - Math.sign(b) * Math.min(0.01, Math.abs(b)); if (!vua(tam.u + a, tam.v + y)) break; b = y; }
+    }
+    return { du: a, dv: b };
+  }
+
+  // Tìm chỗ trống cho 1 tấm nữa: ưu tiên thẳng hàng cạnh tấm đã có, rồi tới bất kỳ chỗ nào còn vừa.
+  function timCho(nc, dsTam, cfg, tp, huong) {
+    const { vua, khac, wu, dv } = boThu(nc, huong, dsTam, null, cfg, tp), khe = cfg.khoangHoGiuaTamM, lam = (x) => Math.round(x * 1000) / 1000;
+    const tam = (u, v) => ({ id: TI.taoId('tam'), mang: nc.mang.id, u: lam(u), v: lam(v), huong });
+    // Trước hết dùng lại các vị trí của cách tự xếp (đúng hàng, đúng khoảng hở giữa các dãy khung).
+    const san = huong === nc.mang.xep.huong ? tuXep(nc, cfg, tp).find(t => vua(t.u, t.v)) : null;
+    if (san) return san;
+    const ke = [];
+    for (const k of khac) {
+      const x = (wu + k.wu) / 2 + khe, y = (dv + k.dv) / 2 + khe;
+      ke.push([k.u + x, k.v], [k.u - x, k.v], [k.u, k.v + y], [k.u, k.v - y]);
+    }
+    const a = ke.filter(p => vua(...p)).sort((p, q) => p[1] - q[1] || p[0] - q[0])[0];
+    if (a) return tam(...a);
+    const us = nc.L.map(p => p[0]), vs = nc.L.map(p => p[1]), m = Math.max(0, -chuaMep(nc.mang, cfg)), B = 0.04;
+    for (let v = Math.min(...vs) - m + dv / 2; v <= Math.max(...vs) + m - dv / 2 + 1e-6; v += B)
+      for (let u = Math.min(...us) - m + wu / 2; u <= Math.max(...us) + m - wu / 2 + 1e-6; u += B) if (vua(u, v)) return tam(u, v);
+    return null;
+  }
+
   // Kiểm tra từng tấm: trả về Map id → danh sách lỗi.
   function kiemTra(dsNC, dsTam, cfg, tp) {
     const loi = new Map();
@@ -135,15 +193,15 @@ const XepPin = (() => {
       if (!HH.namTronTrong(daGiacTam(nc, tam, tp, vd.them), vd.L)) them(tam.id, 'vượt khoảng chừa mép');
       const R = daGiacTam(nc, tam, tp, cfg.chuaVatCanM - SAI_SO);
       if (nc.chan.some(O => HH.chongNhau(R, O))) them(tam.id, 'đè hoặc quá gần vật cản');
-      hinh.push({ id: tam.id, mang: tam.mang, P: daGiacTamChung(nc, tam, tp, -0.001) });
+      hinh.push({ id: tam.id, mang: tam.mang, P: daGiacTamChung(nc, tam, tp, Math.max(-0.001, cfg.khoangHoGiuaTamM / 2 - SAI_SO)) });
     }
     for (let i = 0; i < hinh.length; i++) {
       for (let j = i + 1; j < hinh.length; j++) {
-        if (hinh[i].mang === hinh[j].mang && HH.chongNhau(hinh[i].P, hinh[j].P)) { them(hinh[i].id, 'chồng lên tấm khác'); them(hinh[j].id, 'chồng lên tấm khác'); }
+        if (hinh[i].mang === hinh[j].mang && HH.chongNhau(hinh[i].P, hinh[j].P)) { them(hinh[i].id, 'chồng hoặc quá sát tấm khác'); them(hinh[j].id, 'chồng hoặc quá sát tấm khác'); }
       }
     }
     return loi;
   }
 
-  return { SO, caiDatMacDinh, nguCanh, kichThuoc, gocChieu, chuaMep, laVatCanChan, daGiacTamChung, tuXep, kiemTra, canhDaiNhat, heTruc };
+  return { SO, caiDatMacDinh, nguCanh, kichThuoc, gocChieu, chuaMep, laVatCanChan, daGiacTamChung, tuXep, kiemTra, dichChoVua, timCho, canhDaiNhat, heTruc };
 })();

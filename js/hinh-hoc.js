@@ -51,9 +51,31 @@ const HH = {
   },
 
   // 2 đa giác có phần chung (đè lên nhau).
+  // Hai hình lồi: tìm trục tách rời (đúng cả khi cạnh của 2 hình nằm trùng trên 1 đường thẳng).
   chongNhau(A, B) {
+    if (HH.laLoi(A) && HH.laLoi(B)) {
+      for (const H of [A, B]) for (let i = 0; i < H.length; i++) {
+        const a = H[i], b = H[(i + 1) % H.length], L = HH.kc(a, b);
+        if (!L) continue;
+        const n = [(b[1] - a[1]) / L, (a[0] - b[0]) / L], ch = (P) => P.map(p => p[0] * n[0] + p[1] * n[1]);
+        const x = ch(A), y = ch(B);
+        if (Math.max(...x) <= Math.min(...y) + 1e-9 || Math.max(...y) <= Math.min(...x) + 1e-9) return false;
+      }
+      return true;
+    }
     return HH.coCanhCatNhau(A, B) || HH.namTrong(A[0], B) || HH.namTrong(B[0], A) ||
       HH.namTrong(HH.trongTam(A), B) || HH.namTrong(HH.trongTam(B), A);
+  },
+
+  laLoi(ds) {
+    let dau = 0;
+    for (let i = 0; i < ds.length; i++) {
+      const a = ds[i], b = ds[(i + 1) % ds.length], c = ds[(i + 2) % ds.length];
+      const t = Math.sign((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]));
+      if (t && dau && t !== dau) return false;
+      dau = dau || t;
+    }
+    return ds.length >= 3 && !!dau;
   },
 
   // Đa giác A nằm trọn trong đa giác B.

@@ -962,3 +962,26 @@ button.tn-hang-pa:focus-visible { outline: 2px solid var(--khung-nhat); outline-
   .nut-noi-trai.cuon button { flex: none; }
 }
 .muc-hinh small.thieu-do { color: var(--nang-chu); font-weight: 600; }
+
+/* Số đo trên cạnh: bình thường là nhãn nhỏ nằm dọc cạnh, bấm vào mới thành ô gõ */
+.o-so-do:not(:focus-within) { height: 26px; padding: 0 8px; border: 1px solid transparent; background: rgba(255, 255, 255, .94); box-shadow: none; cursor: text; }
+.o-so-do:not(:focus-within)::after { content: ''; position: absolute; inset: -11px -4px; }
+.o-so-do:not(:focus-within) .khi-go { display: none; }
+.o-so-do:not(:focus-within) input[type=text] { position: absolute; inset: 0; width: 100%; opacity: 0; z-index: 1; }
+.o-so-do:focus-within .chu-do { display: none; }
+.chu-do { font-size: 13px; font-weight: 600; color: var(--khung); white-space: nowrap; }
+.chu-do:empty::before { content: 'Số đo'; color: var(--chu-mo); font-weight: 500; }
+.o-so-do.can:not(:focus-within) { border: 2px dashed var(--nang-dam); background: var(--nang-nhat); height: 30px; }
+.o-so-do.can .chu-do { color: var(--nang-chu); }
+.o-so-do.nghi:not(:focus-within) { border: 2px solid var(--loi); background: var(--loi-nhat); }
+.o-so-do.nghi .chu-do { color: var(--loi); }
+
+/* Xếp pin: tăng giảm số tấm, cảnh báo tấm không vừa */
+.khung-ve .goi-y-ve.canh-bao-do { background: var(--loi); }
+.hang-dem { display: grid; grid-template-columns: minmax(0, 1fr) 48px 52px 48px; align-items: center; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--vien); }
+.hang-dem small { display: block; font-size: 13px; color: var(--chu-phu); }
+.hang-dem output { text-align: center; font-size: 22px; font-weight: 700; }
+.hang-dem button { width: 48px; height: 48px; display: grid; place-items: center; border: 1.5px solid var(--vien-dam); border-radius: var(--bo); background: var(--mat); color: var(--khung); cursor: pointer; }
+.hang-dem button:active { transform: scale(0.97); }
+.hang-dem button:disabled { opacity: .4; cursor: default; }
+.bcv-tren .hang-dem { padding: 4px 0; } .bcv-tren .hang-dem:last-child { border-bottom: 0; }

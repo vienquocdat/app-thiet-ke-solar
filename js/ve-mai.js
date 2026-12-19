@@ -141,7 +141,7 @@ const ManVeMai = (() => {
     if (!anh || !kt.w || !m || m.diem.length < 3) { vuaKhung(); return; }
     const xs = m.diem.map(p => p[0]), ys = m.diem.map(p => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const s = Math.max(tiLeVua(), Math.min((kt.w - 170) / (x1 - x0 || 1), (kt.h - 230) / (y1 - y0 || 1), tiLeVua() * 4));
+    const s = Math.max(tiLeVua(), Math.min((kt.w - 110) / (x1 - x0 || 1), (kt.h - 210) / (y1 - y0 || 1), tiLeVua() * 4));
     view = { s, ox: kt.w / 2 - (x0 + x1) / 2 * s, oy: kt.h / 2 - (y0 + y1) / 2 * s };
   }
   function phong(heSo, tam = [kt.w / 2, kt.h / 2]) {
@@ -238,16 +238,23 @@ const ManVeMai = (() => {
     if (anh) {
       ctx.save(); ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
       ctx.drawImage(anh, 0, 0); ctx.restore();
+      const dangGo = lopO.contains(document.activeElement) && congCu === 'mai';   // đang gõ số thì ẩn bớt cho đỡ rối
       for (const m of M().mangMai) {
         const chon = congCu === 'mai' && m.id === chonId;
         veHinh(m.diem, MAU[m.loai] || MAU['be-tong'], chon, cham4 && chon, sang(m).gocHong);
-        if (m.diem.length >= 3 && congCu === 'mai' && !(cham4 && chon)) {   // đang đánh dấu vật cản thì không để nhãn che mái
+        if (m.diem.length >= 3 && congCu === 'mai' && !dangGo && !(cham4 && chon)) {   // đang đánh dấu vật cản thì không để nhãn che mái
           const dt = dienTichThat(m);
-          veNhan([tenMang(m), ...(dt ? [`${TI.soVN(dt, 1)} m²`] : [])], ...HH.trongTam(m.diem.map(S)));
+          veNhan([...(dt && M().mangMai.length === 1 ? [] : [tenMang(m)]), ...(dt ? [`${TI.soVN(dt, 1)} m²`] : [])], ...tamHinh(m.diem.map(S)));
         }
       }
       // Vật cản nhỏ, đứng sát nhau: chỉ vẽ số tròn, tên xem ở danh sách cùng số.
       M().vatCan.forEach((v, i) => {
+        if (congCu === 'mai') {
+          if (dangGo || v.diem.length < 3) return;
+          ctx.beginPath(); v.diem.map(S).forEach((p, k) => k ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.closePath();
+          ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.stroke(); ctx.setLineDash([]);
+          return;
+        }
         veHinh(v.diem, MAU.vatCan, congCu === 'vat-can' && v.id === chonId);
         if (v.diem.length >= 3) veSoTron(i + 1, ...HH.trongTam(v.diem.map(S)));
       });
@@ -256,6 +263,15 @@ const ManVeMai = (() => {
     }
     datViTriO();
     oGoiY.style.visibility = keo ? 'hidden' : '';   // đang kéo điểm thì nhường chỗ cho kính lúp
+  }
+
+  // Trọng tâm theo diện tích: mái có góc khuyết thì nhãn vẫn nằm trong lòng mái.
+  function tamHinh(P) {
+    const s = HH.dienTichCoDau(P) * 6;
+    if (!s) return HH.trongTam(P);
+    let x = 0, y = 0;
+    P.forEach((a, i) => { const b = P[(i + 1) % P.length], c = a[0] * b[1] - b[0] * a[1]; x += (a[0] + b[0]) * c; y += (a[1] + b[1]) * c; });
+    return [x / s, y / s];
   }
 
   function veHinh(diem, mau, chon, dangCham, gocHong) {
@@ -315,29 +331,45 @@ const ManVeMai = (() => {
       const k = dsO.findIndex(x => x.o === o), sau = [...dsO.slice(k + 1), ...dsO.slice(0, k)].find(x => x.can());
       if (sau) sau.o.focus(); else o.blur();
     });
-    const vo = TI.el('label', { class: 'o-so-do' }, truoc ? TI.el('span', {}, truoc) : null, o, TI.el('span', {}, 'm'));
-    return { vo, o, viTri };
+    o.addEventListener('focus', () => { o.select(); veLai(); });
+    o.addEventListener('blur', () => veLai());
+    const chu = TI.el('span', { class: 'chu-do', 'aria-hidden': 'true' });
+    const vo = TI.el('label', { class: 'o-so-do' }, chu, truoc ? TI.el('span', { class: 'khi-go' }, truoc) : null, o, TI.el('span', { class: 'khi-go' }, 'm'));
+    return { vo, o, chu, viTri };
   }
+  const lom = (d, i) => {    // góc i lõm vào trong mái
+    const n = d.length, a = d[(i - 1 + n) % n], b = d[i], c = d[(i + 1) % n];
+    return ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) * HH.dienTichCoDau(d) < 0;
+  };
   function dungO() {
     dsO = [];
     const x = dangChon();
     if (x && congCu === 'mai' && !cham4 && x.diem.length >= 3) {
       dsO = x.diem.map((_, i) => ({
         ...oNoi(`Chiều dài cạnh ${i + 1}, đo bằng thước (mét)`, '', TiLeMai.canhCua(x, i), (n) => { x.canh[i] = n > 0 ? n : null; },
-          () => {           // giữa cạnh, đẩy ra phía ngoài mái
-            const a = S(x.diem[i]), b = S(x.diem[(i + 1) % x.diem.length]), g = trungDiem(a, b), c = HH.trongTam(x.diem.map(S));
-            let n = [b[1] - a[1], a[0] - b[0]]; const l = Math.hypot(...n) || 1; n = [n[0] / l, n[1] / l];
-            if ((g[0] - c[0]) * n[0] + (g[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
-            return [g[0] + n[0] * (Math.abs(n[0]) * 26 + 28), g[1] + n[1] * 30];
+          (dangGo) => {     // nằm dọc theo cạnh, phía ngoài mái
+            const a = S(x.diem[i]), b = S(x.diem[(i + 1) % x.diem.length]), g = trungDiem(a, b);
+            const l = HH.kc(a, b) || 1, dau = HH.dienTichCoDau(x.diem) >= 0 ? 1 : -1;
+            // Cạnh của góc khuyết: đặt số vào phía trong mái, không thì các số chụm vào nhau.
+            const xa = dangGo ? 34 : lom(x.diem, i) || lom(x.diem, (i + 1) % x.diem.length) ? -17 : 17;
+            let goc = Math.atan2(b[1] - a[1], b[0] - a[0]);
+            if (goc > Math.PI / 2) goc -= Math.PI; else if (goc <= -Math.PI / 2) goc += Math.PI;
+            return [g[0] + (b[1] - a[1]) / l * dau * xa, g[1] + (a[0] - b[0]) / l * dau * xa, dangGo ? 0 : goc];
           }),
         can: () => canDo(x).includes(i),
-        capNhat(o) { const d = doCanh(x, i); o.placeholder = d ? `≈ ${TI.soVN(d, 2)}` : 'Số đo'; },
+        nghi: () => sang(x).nghi === i,
+        capNhat(o, chu) {
+          const d = doCanh(x, i), go = TiLeMai.canhCua(x, i);
+          o.placeholder = 'Số đo';
+          chu.textContent = go ? `${TI.soVN(go, 2)} m` : canDo(x).includes(i) ? 'Đo cạnh này' : d ? `≈ ${TI.soVN(d, 1)}` : '';
+        },
       }));
     } else if (x && congCu === 'vat-can' && !datVC && x.diem.length >= 3) {
       dsO = [{
         ...oNoi(`Chiều cao ${tenVatCan(x)} so với mặt mái (mét)`, 'Cao', x.caoM, (n) => { x.caoM = n > 0 ? n : null; },
           () => { const P = x.diem.map(S); return [HH.trongTam(P)[0], Math.max(...P.map(p => p[1])) + 34]; }),
-        can: () => !(x.caoM > 0), capNhat(o) { o.placeholder = 'Số đo'; },
+        can: () => !(x.caoM > 0), nghi: () => false,
+        capNhat(o, chu) { o.placeholder = 'Số đo'; chu.textContent = x.caoM > 0 ? `Cao ${TI.soVN(x.caoM, 2)} m` : 'Gõ chiều cao'; },
       }];
     }
     lopO.replaceChildren(...dsO.map(x => x.vo));
@@ -349,14 +381,17 @@ const ManVeMai = (() => {
     const dai = (i) => HH.kc(m.diem[i], m.diem[(i + 1) % n]);
     const lon = (ds) => [...ds].sort((a, b) => dai(b) - dai(a))[0];
     const tat = m.diem.map((_, i) => i), da = tat.filter(co);
+    if (k === 'can-truc') return [lon(tat.filter(i => i % 2 !== da[0] % 2))];
     if (n !== 4) return da.length ? [] : [lon(tat)];
     if (!da.length) { const a = lon(tat); return [a, lon([(a + 1) % 4, (a + 3) % 4])]; }
     return [lon([(da[0] + 1) % 4, (da[0] + 3) % 4])];
   }
   function datViTriO() {
     for (const x of dsO) {
-      const [px, py] = x.viTri(), r = x.vo.offsetWidth / 2 + 6, c = x.vo.offsetHeight / 2 + 6;
-      x.vo.style.transform = `translate(${kep(px, r, kt.w - r)}px, ${kep(py, c + 44, kt.h - c)}px) translate(-50%, -50%)`;
+      const [px, py, goc = 0] = x.viTri(document.activeElement === x.o);
+      const w = x.vo.offsetWidth, h = x.vo.offsetHeight, co = Math.abs(Math.cos(goc)), si = Math.abs(Math.sin(goc));
+      const r = (w * co + h * si) / 2 + 6, c = (w * si + h * co) / 2 + 6;
+      x.vo.style.transform = `translate(${kep(px, r, kt.w - r)}px, ${kep(py, c + 44, kt.h - c)}px) translate(-50%, -50%) rotate(${goc}rad)`;
     }
   }
 
@@ -477,7 +512,7 @@ const ManVeMai = (() => {
     if (congCu === 'mai') {
       if (!x) return 'Bấm "Thêm mảng mái" để vẽ.';
       const t = sang(x);
-      return t.chu || t.canhBao[0] || `Đã xong ${tenMang(x)}. Kéo chấm tròn nếu cần chỉnh góc.`;
+      return t.chu || (SO(t.nghi) ? 'Số đo chưa khớp. Bấm vào cạnh tô đỏ để sửa.' : t.canhBao.length ? 'Số đo chưa khớp, xem lại các cạnh.' : '') || `Đã xong ${tenMang(x)}. Kéo chấm tròn nếu cần chỉnh góc.`;
     }
     if (!coTiLe()) return 'Gõ số đo mái trước, rồi mới đánh dấu vật cản.';
     if (datVC) {
@@ -510,7 +545,7 @@ const ManVeMai = (() => {
 
   // Cập nhật chữ và số mà không dựng lại ô đang gõ.
   function capNhat() {
-    for (const x of dsO) { x.capNhat(x.o); x.vo.classList.toggle('can', x.can()); }
+    for (const x of dsO) { x.capNhat(x.o, x.chu); x.vo.classList.toggle('can', x.can()); x.vo.classList.toggle('nghi', x.nghi()); }
     oGoiY.textContent = goiY();
     if (oTrangThai) oTrangThai.replaceChildren(...trangThai());
     vungBang.querySelectorAll('[data-dt]').forEach(o => {

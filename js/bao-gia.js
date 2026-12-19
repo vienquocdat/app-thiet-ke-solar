@@ -70,6 +70,7 @@ const ManBaoGia = (() => {
   async function ve(v, hoSo, hamLuu) {
     hs = hoSo; luuSau = hamLuu; vung = v;
     nc = await dungNguCanh();
+    nc.soTamLoi = await ManXepPin.demLoi(hs);
     if (!nc.mang.length) {
       v.replaceChildren(TI.el('div', { class: 'the trong' }, TI.el('b', {}, 'Chưa có tấm pin nào'),
         TI.el('p', { class: 'mo' }, 'Cần xếp pin ở bước Xếp pin trước.'), TI.el('a', { class: 'nut', href: `#/ho-so/${hs.id}/xep-pin` }, 'Sang bước Xếp pin')));
@@ -147,6 +148,7 @@ const ManBaoGia = (() => {
   // Phương án đề xuất còn lỗi kỹ thuật hoặc tỉ lệ DC/AC ngoài khoảng cho phép → chưa được gửi khách.
   function dsLoiKyThuat(dx) {
     const kt = dx.kq.kt, ds = kt.loi.map(l => `Lỗi kỹ thuật (${dx.pa.ten}): ${l}`);
+    if (nc.soTamLoi) ds.push(`${nc.soTamLoi} tấm pin đặt chưa vừa chỗ (tô đỏ ở bước Xếp pin)`);
     if (SO(kt.dcAc) && kt.dcAcDat === false) ds.push(`Tỉ lệ DC/AC ${TI.soVN(kt.dcAc, 2)} ngoài khoảng cho phép (${dx.pa.ten}) – chọn lại inverter hoặc số tấm`);
     return ds;
   }

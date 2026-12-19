@@ -187,9 +187,10 @@ Bảng thuật ngữ (dùng đúng một cách gọi trong toàn app):
 
 ### Vẽ mái (js/ve-mai.js, phần tính ở js/ti-le-mai.js)
 - Chỉ 2 phần: **Mái nhà** · **Vật cản**. Không có thẻ Tỉ lệ / Đo kiểm tra, không bắt chọn ảnh chụp thẳng hay chéo.
-- Mái vẽ đúng 1 lần: chạm 4 góc (thứ tự nào cũng được), gõ số đo ngay trên cạnh (`.o-so-do`). Cạnh cần đo: nền nắng, viền nét đứt; cạnh tự tính: chữ mờ "≈ 9,8".
+- Mái vẽ đúng 1 lần: chạm 4 góc (thứ tự nào cũng được), gõ số đo ngay trên cạnh (`.o-so-do`). Số đo là nhãn nhỏ nằm dọc cạnh, bấm mới thành ô gõ. Cạnh cần đo: nền nắng, viền nét đứt; cạnh nghi gõ sai: viền đỏ. Đang gõ thì ẩn vật cản và nhãn diện tích.
 - Vật cản: chọn loại trên ảnh → chạm 2 góc đối diện → gõ chiều cao ngay tại chỗ.
 - Chỉ báo "khớp" khi có số đo độc lập để so (cạnh đối diện, cạnh thứ hai của mái nhiều góc). Không in phép kiểm tra lúc nào cũng đúng.
+- Xếp pin: hàng − / số tấm / + cho từng mảng; tấm không vừa tô đỏ, dòng trên khung đổi nền đỏ và ghi thiếu bao nhiêu cm, dời hướng nào; thả lệch ≤ 15 cm thì tự hít.
 - Dòng gợi ý trên ảnh luôn nói đúng 1 việc cần làm tiếp.
 
 ## 17. Màn Tính nhanh (js/man-tinh-nhanh.js)
