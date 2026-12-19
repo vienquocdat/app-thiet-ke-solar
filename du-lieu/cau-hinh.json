@@ -221,6 +221,38 @@
       "kieu": "so",
       "giaTri": 91,
       "ghiChu": "PVGIS 5.2 (dữ liệu ERA5), TP Thanh Hóa 19,81°B 105,78°Đ, mái nghiêng 15°, so với mái hướng Nam (Nam ≈ 1.155 kWh/kWp/năm). Tham khảo: nghiêng 10° là 99/97/94%, nghiêng 20° là 98/95/88% (ĐN-TN / Đông-Tây / Bắc). Lấy ngày 23/11/2026."
+    },
+    {
+      "ma": "bongGioDau",
+      "ten": "Xem bóng: đếm giờ bị che từ lúc",
+      "donVi": "giờ",
+      "kieu": "so",
+      "giaTri": 8,
+      "ghiChu": "Chỉ đếm số giờ tấm pin bị che trong khoảng này"
+    },
+    {
+      "ma": "bongGioCuoi",
+      "ten": "Xem bóng: đếm giờ bị che tới lúc",
+      "donVi": "giờ",
+      "kieu": "so",
+      "giaTri": 16,
+      "ghiChu": "Chỉ đếm số giờ tấm pin bị che trong khoảng này"
+    },
+    {
+      "ma": "bongMucVua",
+      "ten": "Xem bóng: bị che từ mức này trở lên tô cam vừa",
+      "donVi": "giờ/ngày",
+      "kieu": "so",
+      "giaTri": 1,
+      "ghiChu": "Mốc tô màu tự đặt, không phải tiêu chuẩn. Sửa được"
+    },
+    {
+      "ma": "bongMucNhieu",
+      "ten": "Xem bóng: bị che quá mức này tô cam đậm",
+      "donVi": "giờ/ngày",
+      "kieu": "so",
+      "giaTri": 2,
+      "ghiChu": "Mốc tô màu tự đặt, không phải tiêu chuẩn. Sửa được"
     }
   ]
 }

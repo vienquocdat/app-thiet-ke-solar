@@ -99,7 +99,8 @@ const XepPin = (() => {
     const dsVC = mai.vatCan.filter(v => v.diem.length >= 3);
     return mai.mangMai.filter(m => m.diem.length >= 3 && m.xep).map(mang => {
       const fm = f.mang(mang), P = mang.diem.map(fm), H = heTruc(P, mang.xep.canhGoc);
-      const lienQuan = dsVC.filter(v => HH.chongNhau(v.diem, mang.diem)).map(v => ({ vc: v, P: v.diem.map(fm) }));
+      // Nhà cao chỉ áp sát mép mái thì không chặn chỗ đặt tấm (đã có khoảng chừa mép); đè lên mái mới chặn.
+      const lienQuan = dsVC.filter(v => v.loai === 'nha-cao' ? HH.chongNhau(HH.thuVao(v.diem.map(fm), 0.03), P) : HH.chongNhau(v.diem, mang.diem)).map(v => ({ vc: v, P: v.diem.map(fm) }));
       return {
         mang, P, H, L: P.map(H.sangRieng),
         chan: lienQuan.filter(o => laVatCanChan(mang, o.vc)).map(o => o.P.map(H.sangRieng)),

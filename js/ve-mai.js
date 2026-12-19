@@ -1,14 +1,16 @@
-// Giai đoạn 2: vẽ mái trên ảnh drone. Chỉ có 2 phần: "Mái nhà" và "Vật cản".
+// Giai đoạn 2: vẽ mái trên ảnh drone. Có 3 phần: "Mái nhà", "Vật cản" và "Hướng Bắc".
 //   Mái nhà: chấm các góc mái → gõ số đo bằng thước ngay lên cạnh. Tỉ lệ và kiểm tra tự tính (js/ti-le-mai.js).
-//   Vật cản: chọn loại → chạm 2 góc đối diện → gõ chiều cao.
+//   Vật cản: chọn loại → chạm 2 góc đối diện → gõ chiều cao. "Nhà cao" đứng cạnh mái thì tường tự dính vào mép mái.
+//   Hướng Bắc: xoay mũi tên trên ảnh hoặc gõ số độ la bàn (dùng để xem bóng đổ, js/bong-do.js).
 // Mọi điểm lưu theo toạ độ điểm ảnh (pixel) của ảnh nền; đổi ra mét khi cần.
 const ManVeMai = (() => {
   const LOAI_MAI = [['be-tong', 'Bê tông'], ['ton', 'Tôn']];
-  const LOAI_VAT_CAN = [['bon-nuoc', 'Bồn nước'], ['gieng-troi', 'Giếng trời'], ['tum', 'Tum'],
+  const LOAI_VAT_CAN = [['nha-cao', 'Nhà cao'], ['bon-nuoc', 'Bồn nước'], ['gieng-troi', 'Giếng trời'], ['tum', 'Tum'],
     ['anten', 'Cột anten'], ['cay', 'Cây'], ['khac', 'Khác']];
   const MAU = { 'be-tong': '#1f6fbf', ton: '#8e44ad', vatCan: '#e53935', chon: '#12B5C9', nang: '#FFB020', khung: '#0B2A4A' };
-  const CONG_CU = [['mai', 'Mái nhà'], ['vat-can', 'Vật cản']];
+  const CONG_CU = [['mai', 'Mái nhà'], ['vat-can', 'Vật cản'], ['huong', 'Hướng Bắc']];
   const CHU = '"Be Vietnam Pro", system-ui, sans-serif';
+  const HIT_TUONG_M = 1;    // tường nhà cao cách mép mái trong khoảng này thì tự dính vào
   const COT_ANTEN_M = 0.3;   // ô vuông ký hiệu cho cột anten, chạm 1 lần là đủ
 
   let hs, luuSau, nguongLech;
@@ -20,6 +22,7 @@ const ManVeMai = (() => {
   let datVC = null;         // đang đặt vật cản: { loai, goc1 }
   let keo = null;           // điểm đang bị kéo
   let dsO = [];             // các ô số đo nổi trên ảnh: { o, viTri(), i }
+  let oHuong = null;         // ô gõ số độ la bàn
   let quanSat = null, henVe = null, idHoSoTruoc = null, kq = null;
 
   const SO = (x) => typeof x === 'number' && isFinite(x);
@@ -34,7 +37,7 @@ const ManVeMai = (() => {
   const sang = (m) => kq.theo.get(m.id) || { ma: 'chua-ve', chu: '', canhBao: [] };
 
   function maiMoi() {
-    return { anhNen: null, mangMai: [], vatCan: [],
+    return { anhNen: null, mangMai: [], vatCan: [], huongBac: null,
       // Tỉ lệ kiểu cũ: giữ lại để hồ sơ tạo trước đây vẫn mở đúng.
       cheDo: 'thang', tiLe: { diem: [], chieuDaiM: null }, nan: { diem: [], canhA: null, canhB: null }, kiemTra: [] };
   }
@@ -190,12 +193,57 @@ const ManVeMai = (() => {
     const sangU = (p) => { const q = f(p); return [q[0] * u[0] + q[1] * u[1], -q[0] * u[1] + q[1] * u[0]]; };
     const A = sangU(a), B = sangU(b), ve0 = TiLeMai.nguoc(f, a, 40);
     const veAnh = (x, y) => ve0([x * u[0] - y * u[1], x * u[1] + y * u[0]]);
-    return { A, B, veAnh, diem: [a, veAnh(B[0], A[1]), b, veAnh(A[0], B[1])] };
+    return { A, B, veAnh, sangU, diem: [a, veAnh(B[0], A[1]), b, veAnh(A[0], B[1])] };
   }
   const mangChua = (p) => M().mangMai.find(m => m.diem.length >= 3 && HH.namTrong(p, m.diem)) || null;
 
+  // Mảng mái gần 1 chỗ trên ảnh nhất (dùng cho nhà cao đứng ngoài mái).
+  function mangGan(p) {
+    const trong = mangChua(p); if (trong) return trong;
+    const xa = (m) => Math.min(...m.diem.map((a, i) => HH.kcDenDoan(p, a, m.diem[(i + 1) % m.diem.length])));
+    return M().mangMai.filter(m => m.diem.length >= 3 && sang(m).f).sort((a, b) => xa(a) - xa(b))[0] || null;
+  }
+  const mangCua = (v) => (v.loai === 'nha-cao' && M().mangMai.find(m => m.id === v.mang && m.diem.length >= 3)) || mangChua(HH.trongTam(v.diem));
+  // Các cạnh tường của nhà cao nằm gần mép mái: [{ truc, phia, lech }] (lech = quãng phải dời để trùng mép mái).
+  function tuongSat(h, m) {
+    const P = m.diem.map(h.sangU), n = P.length, kqS = [];
+    const lo = [0, 1].map(t => Math.min(h.A[t], h.B[t])), hi = [0, 1].map(t => Math.max(h.A[t], h.B[t]));
+    for (const t of [0, 1]) for (const phia of [0, 1]) {
+      const x = phia ? hi[t] : lo[t], k = 1 - t;
+      let tot = null;
+      for (let i = 0; i < n; i++) {
+        const a = P[i], b = P[(i + 1) % n], dai = Math.abs(b[k] - a[k]);
+        if (dai < 0.3 || Math.abs(b[t] - a[t]) > dai * 0.15) continue;             // chỉ xét mép mái song song với tường
+        const c0 = Math.max(lo[k], Math.min(a[k], b[k])), c1 = Math.min(hi[k], Math.max(a[k], b[k]));
+        if (c1 - c0 < Math.min(0.3, (hi[k] - lo[k]) / 2)) continue;                // phải đứng cạnh nhau thật
+        const g = (c0 + c1) / 2, mep = a[t] + (b[t] - a[t]) * (g - a[k]) / (b[k] - a[k]), lech = mep - x;
+        const ngoai = [0, 0]; ngoai[t] = mep + (phia ? 0.05 : -0.05); ngoai[k] = g;
+        if (Math.abs(lech) > HIT_TUONG_M || !HH.namTrong(ngoai, P)) continue;       // phía ngoài bức tường phải là mái
+        if (!tot || Math.abs(lech) < Math.abs(tot.lech)) tot = { truc: t, phia, lech };
+      }
+      if (tot) kqS.push(tot);
+    }
+    return kqS;
+  }
+  function hitTuong(v) {
+    const m = mangCua(v); if (!m || !v.hop) return;
+    const h = hopTheoMai(v.diem[0], v.diem[2], m), ds = tuongSat(h, m);
+    if (!ds.length) return;
+    const A = [...h.A], B = [...h.B];
+    for (const { truc: t, phia, lech } of ds) { const q = (A[t] > B[t]) === !!phia ? A : B; q[t] += lech; }
+    if (Math.min(Math.abs(A[0] - B[0]), Math.abs(A[1] - B[1])) < 0.1) return;
+    v.diem = [A, [B[0], A[1]], B, [A[0], B[1]]].map(q => h.veAnh(...q));
+  }
+  // Đổi loại vật cản: nhà cao phải nhớ mảng mái nó đứng cạnh.
+  function datLoai(v, loai) {
+    v.loai = loai;
+    if (loai !== 'nha-cao') { delete v.mang; return; }
+    const m = mangGan(HH.trongTam(v.diem)); if (m) v.mang = m.id;
+  }
+
   function themVatCan(a, b) {
-    const m = mangChua(a) || (b && mangChua(b));
+    const nha = datVC.loai === 'nha-cao', giua = b && [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const m = nha ? mangGan(giua) : mangChua(a) || (b && mangChua(b));
     let diem;
     if (!b) {               // cột anten: chạm 1 lần
       const h = hopTheoMai(a, a, m), r = COT_ANTEN_M / 2, [x, y] = h.A;
@@ -209,6 +257,7 @@ const ManVeMai = (() => {
       diem = h.diem;
     }
     const v = { id: TI.taoId('vc'), ten: '', loai: datVC.loai, caoM: null, hop: true, diem };
+    if (nha && m) { v.mang = m.id; hitTuong(v); }
     M().vatCan.push(v); chonId = v.id; datVC = null;
     return true;
   }
@@ -218,8 +267,9 @@ const ManVeMai = (() => {
     return [HH.kc(P[0], P[1]), HH.kc(P[1], P[2])];
   }
   function datCoVatCan(v, i, met) {
-    const m = mangChua(HH.trongTam(v.diem)), h = hopTheoMai(v.diem[0], v.diem[2], m);
+    const m = mangCua(v), h = hopTheoMai(v.diem[0], v.diem[2], m), sat = v.loai === 'nha-cao' && m ? tuongSat(h, m).filter(x => x.truc === i) : [];
     const tam = [(h.A[0] + h.B[0]) / 2, (h.A[1] + h.B[1]) / 2], co = [Math.abs(h.B[0] - h.A[0]), Math.abs(h.B[1] - h.A[1])];
+    if (sat.length) tam[i] += (sat[0].phia ? 1 : -1) * (co[i] - met) / 2;   // bức tường sát mái đứng yên, phía kia dời
     co[i] = met;
     const [x, y] = co.map(c => c / 2);
     v.diem = [[-x, -y], [x, -y], [x, y], [-x, y]].map(q => h.veAnh(tam[0] + q[0], tam[1] + q[1]));
@@ -249,7 +299,7 @@ const ManVeMai = (() => {
       }
       // Vật cản nhỏ, đứng sát nhau: chỉ vẽ số tròn, tên xem ở danh sách cùng số.
       M().vatCan.forEach((v, i) => {
-        if (congCu === 'mai') {
+        if (congCu !== 'vat-can') {
           if (dangGo || v.diem.length < 3) return;
           ctx.beginPath(); v.diem.map(S).forEach((p, k) => k ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.closePath();
           ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.stroke(); ctx.setLineDash([]);
@@ -259,10 +309,40 @@ const ManVeMai = (() => {
         if (v.diem.length >= 3) veSoTron(i + 1, ...HH.trongTam(v.diem.map(S)));
       });
       if (datVC && datVC.goc1) veDinh(S(datVC.goc1), MAU.chon, true);
+      if (congCu === 'huong') veLaBan();
       if (keo) veKinhLup();
     }
     datViTriO();
     oGoiY.style.visibility = keo ? 'hidden' : '';   // đang kéo điểm thì nhường chỗ cho kính lúp
+  }
+
+  // ---------- Mũi tên Bắc: vòng la bàn giữa khung, kéo chữ B để xoay ----------
+  const gocBac = () => SO(M().huongBac) ? M().huongBac : 0;
+  const laBan = () => ({ c: [kt.w / 2, kt.h / 2 + 12], r: Math.max(60, Math.min(kt.w, kt.h - 120) * 0.36) });
+  function veLaBan() {
+    const { c, r } = laBan(), co = SO(M().huongBac), g0 = gocBac() * Math.PI / 180;
+    const tai = (g, l) => [c[0] + Math.sin(g) * l, c[1] - Math.cos(g) * l];
+    ctx.save(); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(11,42,74,.28)'; ctx.fill();
+    for (const [w, m] of [[5, 'rgba(255,255,255,.9)'], [2, MAU.khung]]) { ctx.lineWidth = w; ctx.strokeStyle = m; ctx.setLineDash(co ? [] : [8, 8]); ctx.stroke(); }
+    const dau = tai(g0, r - 26), duoi = tai(g0 + Math.PI, r * 0.55);
+    for (const [w, m] of [[9, '#fff'], [5, MAU.nang]]) { ctx.lineWidth = w; ctx.strokeStyle = m; ctx.beginPath(); ctx.moveTo(...duoi); ctx.lineTo(...dau); ctx.stroke(); }
+    ctx.setLineDash([]);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    [['B', 0], ['Đ', 90], ['N', 180], ['T', 270]].forEach(([t, g]) => {
+      const p = tai(g0 + g * Math.PI / 180, r), bac = t === 'B', R = bac ? 24 : 14;
+      ctx.beginPath(); ctx.arc(p[0], p[1], R, 0, Math.PI * 2); ctx.fillStyle = bac ? MAU.nang : '#fff'; ctx.fill();
+      ctx.lineWidth = bac ? 3 : 1.5; ctx.strokeStyle = bac ? '#fff' : MAU.khung; ctx.stroke();
+      ctx.font = `700 ${bac ? 20 : 14}px ${CHU}`; ctx.fillStyle = MAU.khung; ctx.fillText(t, p[0], p[1] + 0.5);
+    });
+    ctx.restore();
+  }
+  const chuanGoc = (g) => ((Math.round(g) % 360) + 360) % 360;
+  // Số độ la bàn khi nhìn theo chiều từ dưới lên trên của ảnh.
+  const doLaBan = () => SO(M().huongBac) ? chuanGoc(360 - M().huongBac) : null;
+  function chuHuong() {
+    const d = doLaBan();
+    return d === null ? 'Chưa đặt hướng Bắc.' : `Phía trên ảnh là hướng ${BongDo.tenHuong(d)} (${d}°).`;
   }
 
   // Trọng tâm theo diện tích: mái có góc khuyết thì nhãn vẫn nằm trong lòng mái.
@@ -413,7 +493,7 @@ const ManVeMai = (() => {
   }
   function keoGoc({ x, i }, q) {
     if (congCu === 'vat-can' && x.hop && coTiLe()) {   // vật cản hình hộp: giữ góc đối diện, luôn vuông theo mái
-      const doi = (i + 2) % 4, r = hopTheoMai(x.diem[doi], q, mangChua(HH.trongTam(x.diem))).diem;
+      const doi = (i + 2) % 4, r = hopTheoMai(x.diem[doi], q, mangCua(x)).diem;
       r.forEach((p, k) => { x.diem[(doi + k) % 4] = p; });
     } else x.diem[i] = q;
   }
@@ -427,8 +507,10 @@ const ManVeMai = (() => {
       const p = toaDo(e);
       conTro.set(e.pointerId, p);
       if (conTro.size === 1) {
+        const lb = laBan(), xoay = congCu === 'huong' && HH.kc(p, lb.c) > lb.r * 0.3 && HH.kc(p, lb.c) < lb.r + 36;
         const trung = timDiem(p, e.pointerType === 'touch' ? 26 : 13);
-        cu = { loai: 'mot', bd: p, ox: view.ox, oy: view.oy, daDi: false, trung };
+        if (xoay) cu = { loai: 'xoay', g: Math.atan2(p[0] - lb.c[0], lb.c[1] - p[1]), goc: gocBac() };
+        else cu = { loai: 'mot', bd: p, ox: view.ox, oy: view.oy, daDi: false, trung };
         if (trung) { const q = sangAnh(p), d = trung.x.diem[trung.i]; cu.lech = [d[0] - q[0], d[1] - q[1]]; }
       } else if (conTro.size === 2) {
         keo = null;
@@ -447,6 +529,10 @@ const ManVeMai = (() => {
         const ix = (cu.g0[0] - cu.ox) / cu.s0, iy = (cu.g0[1] - cu.oy) / cu.s0;
         view = { s, ox: g[0] - ix * s, oy: g[1] - iy * s }; daPhong = true;
         veLai();
+      } else if (cu && cu.loai === 'xoay') {
+        const { c } = laBan(), g = Math.atan2(p[0] - c[0], c[1] - p[1]);
+        M().huongBac = chuanGoc(cu.goc + (g - cu.g) * 180 / Math.PI); cu.daDi = true;
+        capNhat();
       } else if (cu && cu.loai === 'mot') {
         const dx = p[0] - cu.bd[0], dy = p[1] - cu.bd[1];
         if (Math.hypot(dx, dy) > 5) cu.daDi = true;
@@ -463,8 +549,9 @@ const ManVeMai = (() => {
     const ketThuc = (e, huy) => {
       if (!conTro.has(e.pointerId)) return;
       conTro.delete(e.pointerId);
+      if (cu && cu.loai === 'xoay') { if (cu.daDi) luuSau(); cu = null; capNhat(); }
       if (cu && cu.loai === 'mot' && !huy) {
-        if (cu.trung && cu.daDi) { luuSau(); tinhLai(); veBang(); capNhat(); }
+        if (cu.trung && cu.daDi) { if (cu.trung.x.loai === 'nha-cao') hitTuong(cu.trung.x); luuSau(); tinhLai(); veBang(); capNhat(); }
         else if (!cu.daDi) cham(cu.bd);
       }
       keo = null;
@@ -481,6 +568,7 @@ const ManVeMai = (() => {
   }
 
   function cham(p) {
+    if (congCu === 'huong') return;
     const q = trongAnh(sangAnh(p));
     if (cham4) {
       const m = dangChon();
@@ -508,6 +596,7 @@ const ManVeMai = (() => {
       const n = dangChon().diem.length;
       return cham4.nhieuGoc ? `Chạm lần lượt các góc, đi vòng quanh mái (đã có ${n}). Đủ góc thì bấm Xong.` : `Chạm 4 góc của mái (${n}/4)`;
     }
+    if (congCu === 'huong') return SO(M().huongBac) ? chuHuong() : 'Kéo chữ B xoay về đúng hướng Bắc của nhà.';
     const x = dangChon();
     if (congCu === 'mai') {
       if (!x) return 'Bấm "Thêm mảng mái" để vẽ.';
@@ -517,9 +606,11 @@ const ManVeMai = (() => {
     if (!coTiLe()) return 'Gõ số đo mái trước, rồi mới đánh dấu vật cản.';
     if (datVC) {
       const ten = tenLoai(LOAI_VAT_CAN, datVC.loai).toLowerCase();
+      if (datVC.loai === 'nha-cao') return datVC.goc1 ? 'Chạm góc chéo đối diện của ngôi nhà.' : 'Chạm 1 góc nhà, ngay chân tường sát mái.';
       if (datVC.loai === 'anten') return 'Chạm vào chân cột anten.';
       return datVC.goc1 ? 'Chạm góc chéo đối diện.' : `Chạm 1 góc của ${datVC.loai === 'khac' ? 'vật cản' : ten}.`;
     }
+    if (x && x.loai === 'nha-cao' && !(x.caoM > 0)) return 'Gõ chiều cao từ mặt mái ngay chân tường lên đỉnh mái trên.';
     if (x) return x.caoM > 0 ? 'Chọn loại bên dưới để thêm vật cản khác.' : `Gõ chiều cao ${tenVatCan(x).toLowerCase()}.`;
     return M().vatCan.length ? 'Chọn loại để thêm, hoặc chạm vào vật cản để sửa.' : 'Trên mái có gì thì chọn loại đó. Không có thì bỏ qua.';
   }
@@ -547,6 +638,7 @@ const ManVeMai = (() => {
   function capNhat() {
     for (const x of dsO) { x.capNhat(x.o, x.chu); x.vo.classList.toggle('can', x.can()); x.vo.classList.toggle('nghi', x.nghi()); }
     oGoiY.textContent = goiY();
+    if (oHuong) { oHuong.chu.textContent = chuHuong(); if (document.activeElement !== oHuong.o) oHuong.o.value = doLaBan() === null ? '' : String(doLaBan()); oHuong.o.classList.toggle('can-dien', doLaBan() === null); }
     if (oTrangThai) oTrangThai.replaceChildren(...trangThai());
     vungBang.querySelectorAll('[data-dt]').forEach(o => {
       const m = M().mangMai.find(x => x.id === o.dataset.dt), dt = m && dienTichThat(m);
@@ -581,7 +673,8 @@ const ManVeMai = (() => {
     vungCongCu.replaceChildren(TI.el('div', { class: 'phan-doan' }, ...CONG_CU.map(([ma, ten]) =>
       TI.el('button', { type: 'button', class: ma === congCu ? 'dang-chon' : '', 'aria-pressed': String(ma === congCu), onclick: () => chonCongCu(ma) },
         ten + (ma === 'vat-can' && M().vatCan.length ? ` (${M().vatCan.length})` : '')))));
-    vungBang.replaceChildren(...(congCu === 'mai' ? bangMai() : bangVatCan()));
+    oHuong = null;
+    vungBang.replaceChildren(...(congCu === 'mai' ? bangMai() : congCu === 'huong' ? bangHuong() : bangVatCan()));
   }
 
   const truong = (nhan, o, dv, ghiChu) => TI.el('label', { class: 'truong' }, TI.el('span', {}, nhan),
@@ -630,6 +723,20 @@ const ManVeMai = (() => {
     return nd.filter(Boolean);
   }
 
+  function bangHuong() {
+    oTrangThai = null;
+    const o = TI.oSo(doLaBan(), (n) => { M().huongBac = SO(n) ? chuanGoc(-n) : null; luuSau(); capNhat(); }, { placeholder: 'Chưa đo' });
+    const kl = TI.el('p', { class: 'huong-ket-luan' }), ht = hs.hienTrang || {};
+    oHuong = { o, chu: kl };
+    const matTien = [ht.huongNha, SO(ht.gocLaBan) ? `${TI.soVN(ht.gocLaBan)}°` : ''].filter(Boolean).join(', ');
+    return [kl,
+      truong('Số độ la bàn', o, '°', 'Đứng tại nhà, quay mặt theo chiều từ dưới lên trên của ảnh, mở la bàn trên điện thoại rồi gõ số độ vào đây.'),
+      matTien ? TI.el('p', { class: 'mo nho' }, `Phiếu khảo sát ghi mặt tiền hướng ${matTien}. So lại với mũi tên cho khớp.`) : null,
+      TI.el('p', { class: 'mo nho' }, 'Đứng xa mái tôn, cột sắt, xe máy vì la bàn dễ bị lệch. Hướng Bắc dùng để xem bóng đổ ở bước Xếp pin và 3D.'),
+      SO(M().huongBac) ? TI.el('div', { class: 'hang' }, TI.el('button', { type: 'button', class: 'nut nho', onclick: () => { M().huongBac = null; luuSau(); veHet(); } }, ...Icon.chu('trash', 'Bỏ hướng đã đặt'))) : null,
+    ].filter(Boolean);
+  }
+
   function bangVatCan() {
     const ds = M().vatCan, x = dangChon(), nd = [];
     oTrangThai = null;
@@ -649,9 +756,10 @@ const ManVeMai = (() => {
       datCoVatCan(x, i, n); luuSau(); veHet();
     } }), 'm');
     nd.push(
-      truong('Loại', TI.el('select', { onchange: (e) => { x.loai = e.target.value; luuSau(); veHet(); } },
+      truong('Loại', TI.el('select', { onchange: (e) => { datLoai(x, e.target.value); luuSau(); veHet(); } },
         ...LOAI_VAT_CAN.map(([ma, ten]) => TI.el('option', { value: ma, selected: x.loai === ma }, ten)))),
       co ? TI.el('div', { class: 'luoi-o' }, oCo('Cạnh thứ nhất', 0), oCo('Cạnh thứ hai', 1)) : null,
+      x.loai === 'nha-cao' ? TI.el('p', { class: 'mo nho' }, 'Dùng cho nhà mình hoặc nhà bên cao hơn mái. Chiều cao đo từ mặt mái ngay chân tường lên đỉnh mái trên; mái dốc dọc theo tường thì đo ở giữa bức tường. Nếu mái trên cũng lắp pin thì vẽ nó là một mảng mái, không vẽ là Nhà cao.') : null,
       truong('Tên (không bắt buộc)', oChu(x)),
       TI.el('div', { class: 'hang' }, TI.el('button', { type: 'button', class: 'nut nho nguy-hiem', onclick: () => {
         if (!confirm(`Xóa "${tenVatCan(x)}"?`)) return;
@@ -663,5 +771,5 @@ const ManVeMai = (() => {
   // Dùng cho kiểm thử: xem trạng thái khung vẽ.
   const _trangThai = () => ({ view: { ...view }, kt: { ...kt }, congCu, chonId, cham4, datVC, kq });
 
-  return { ve, boDoiCuaHoSo: (h) => h.mai ? boDoi(h.mai).f : null, _trangThai };
+  return { ve, tenVatCan, boDoiCuaHoSo: (h) => h.mai ? boDoi(h.mai).f : null, _trangThai };
 })();

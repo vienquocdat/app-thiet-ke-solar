@@ -9,7 +9,7 @@ const ManDung3D = (() => {
   const GOC = [['iso', 'Góc 3D'], ['tren', 'Từ trên'], ['dung', 'Mặt đứng']];
   const SO = (x) => typeof x === 'number' && isFinite(x);
 
-  let huaThuVien = null;
+  let huaThuVien = null, datCongCu = () => {};
   function napThuVien() {
     if (window.THREE && THREE.OrbitControls) return Promise.resolve();
     if (!huaThuVien) {
@@ -30,7 +30,8 @@ const ManDung3D = (() => {
   let hs, luuSau, tp = null;
   let r = null, canh, cam, dk, moHinh = null, quanSat = null, khung3d = null;
   let gocDangXem = 'iso', canhBao = [], thongKe = {};
-  let vungCanhBao, vungThongKe;
+  let vungCanhBao, vungThongKe, vungCongCu, vungBong, oGoiY, nutBong, denNang, denTroi;
+  let xemBong = false, bong = null, napBong = null;
 
   // ---------- Vòng đời ----------
   function huy() {
@@ -46,12 +47,13 @@ const ManDung3D = (() => {
     obj && obj.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) [].concat(o.material).forEach(m => { m.map && m.map.dispose(); m.dispose(); });
+      if (o.userData.anh) o.userData.anh.dispose();
     });
   }
 
   async function ve(v, hoSo, hamLuu) {
     huy();
-    hs = hoSo; luuSau = hamLuu;
+    hs = hoSo; luuSau = hamLuu; xemBong = false; bong = null;
     const f = hs.mai ? ManVeMai.boDoiCuaHoSo(hs) : null;
     const dsMang = (hs.mai ? hs.mai.mangMai : []).filter(m => m.diem.length >= 3);
     if (!f || !dsMang.length) {
@@ -70,6 +72,7 @@ const ManDung3D = (() => {
     const dsTP = (await DuLieu.lay('tam-pin')).bang.dong;
     tp = hs.xepPin ? dsTP.find(d => d.model === hs.xepPin.maTamPin) || null : null;
 
+    napBong = await ThanhBong.napCauHinh();
     khung3d = TI.el('div', { class: 'khung-3d' }, TI.el('div', { class: 'xuong xuong-3d', role: 'status', 'aria-label': 'Đang tải thư viện 3D' }));
     vungCanhBao = TI.el('div', {});
     vungThongKe = TI.el('div', { class: 'thong-ke-3d' });
@@ -77,12 +80,17 @@ const ManDung3D = (() => {
       TI.el('button', { type: 'button', class: ma === gocDangXem ? 'dang-chon' : '', onclick: (e) => {
         gocDangXem = ma; thanhGoc.querySelectorAll('button').forEach(b => b.classList.toggle('dang-chon', b === e.target)); datGoc(ma);
       } }, ten)));
+    vungCongCu = TI.el('div', { class: 'cong-cu-ve hang-nut-cong-cu' });
+    vungBong = TI.el('div', {});
+    oGoiY = TI.el('div', { class: 'goi-y-ve', role: 'status', hidden: true });
+    nutBong = TI.el('button', { type: 'button', 'aria-pressed': 'false', onclick: batTatBong }, ...Icon.chu('sun', 'Xem bóng'));
+    datCongCu = () => vungCongCu.replaceChildren(xemBong ? ThanhBong.thanhKeo(capNhatNang) : thanhGoc,
+      TI.el('button', { type: 'button', class: 'nut chinh nut-chup', onclick: chupAnh, 'aria-label': 'Chụp ảnh vào hồ sơ' },
+        Icon('camera'), TI.el('span', { class: 'chu-chup' }, 'Chụp ảnh vào hồ sơ')));
+    datCongCu();
     v.replaceChildren(BoCucVe.dung({
-      khung: khung3d,
-      congCu: TI.el('div', { class: 'cong-cu-ve hang-nut-cong-cu' }, thanhGoc,
-        TI.el('button', { type: 'button', class: 'nut chinh nut-chup', onclick: chupAnh, 'aria-label': 'Chụp ảnh vào hồ sơ' },
-          Icon('camera'), TI.el('span', { class: 'chu-chup' }, 'Chụp ảnh vào hồ sơ'))),
-      ben: [TI.el('div', { class: 'hang' }, TI.el('button', { type: 'button', class: 'nut', onclick: taiAnh }, ...Icon.chu('download', 'Tải ảnh về máy'))),
+      khung: khung3d, congCu: vungCongCu,
+      ben: [vungBong, TI.el('div', { class: 'hang' }, TI.el('button', { type: 'button', class: 'nut', onclick: taiAnh }, ...Icon.chu('download', 'Tải ảnh về máy'))),
         vungThongKe, vungCanhBao, veCaiDat()],
     }));
 
@@ -100,13 +108,14 @@ const ManDung3D = (() => {
     cam = new THREE.PerspectiveCamera(35, 1, 0.1, 1000);
     r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    khung3d.append(r.domElement);
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    khung3d.append(r.domElement, oGoiY, TI.el('div', { class: 'nut-noi-trai' }, nutBong));
     dk = new THREE.OrbitControls(cam, r.domElement);
     dk.addEventListener('change', veNgay);
-    canh.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.85));
-    const nang = new THREE.DirectionalLight(0xffffff, 0.5);
-    nang.position.set(-10, 25, 15);
-    canh.add(nang);
+    denTroi = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.85);
+    denNang = new THREE.DirectionalLight(0xffffff, 0.5);
+    denNang.position.set(-10, 25, 15);
+    canh.add(denTroi, denNang, denNang.target);
     quanSat = new ResizeObserver(() => {
       const w = khung3d.clientWidth, h = khung3d.clientHeight;
       if (!w || !h) return;
@@ -116,6 +125,63 @@ const ManDung3D = (() => {
   }
 
   function veNgay() { if (r) r.render(canh, cam); }
+
+  // ---------- Xem bóng đổ ----------
+  // Bóng trong 3D do thư viện 3D tự vẽ từ khối thật; số giờ bị che lấy từ js/bong-do.js (cùng hướng nắng).
+  function batTatBong() {
+    xemBong = !xemBong;
+    nutBong.classList.toggle('chinh', xemBong); nutBong.setAttribute('aria-pressed', String(xemBong));
+    nutBong.replaceChildren(...Icon.chu('sun', xemBong ? 'Tắt bóng' : 'Xem bóng'));
+    datCongCu(); tinhBong(); dungMoHinh(); veNgay();
+  }
+  function tinhBong() {
+    bong = null;
+    if (!xemBong) return;
+    const thieu = BongDo.thieu(hs, napBong.cfg);
+    bong = { thieu, canh: null, kq: null };
+    if (thieu.length) return;
+    bong.canh = BongDo.dungCanh(hs, ManVeMai.boDoiCuaHoSo(hs), tp);
+    if (bong.canh.nhom.length) bong.kq = BongDo.tinhNam(bong.canh, BongDo.viTri(hs), ThanhBong.nam(), napBong.cfg, napBong.nang);
+  }
+  function capNhatNang() {
+    const coBong = xemBong && bong && bong.canh, mt = coBong ? ThanhBong.matTroi(hs) : null, co = !!mt && mt.cao > 0;
+    oGoiY.hidden = !xemBong;
+    if (xemBong) oGoiY.textContent = bong.thieu.length ? ThanhBong.dongThieu(bong.thieu) : ThanhBong.dongNang(hs);
+    const soTam = hs.xepPin ? hs.xepPin.tam.length : 0, mo = vungBong.querySelector('details[open]');
+    vungBong.replaceChildren(xemBong ? ThanhBong.the({ hs, thieu: bong.thieu, kq: bong.kq, cfg: napBong.cfg, coTam: soTam > 0, kWhNam: ThanhBong.sanLuongNam(soTam, tp, napBong) }) : null);
+    const d = vungBong.querySelector('details'); if (mo && d) d.open = true;
+    denNang.castShadow = co;
+    denTroi.intensity = coBong ? 0.55 : 0.85; denNang.intensity = coBong ? (co ? 0.75 : 0) : 0.5;
+    if (co) {
+      const s = BongDo.vecto(mt, bong.canh.bac), hop3 = new THREE.Box3();
+      moHinh.children.forEach(o => { if (!o.userData.laDat) hop3.expandByObject(o); });
+      const c = hop3.getCenter(new THREE.Vector3()), R = hop3.getSize(new THREE.Vector3()).length() / 2 + 1, o = denNang.shadow;
+      denNang.target.position.copy(c); denNang.position.set(c.x + s.x * R * 3, c.y + s.z * R * 3, c.z + s.y * R * 3);
+      denNang.target.updateMatrixWorld();
+      if (o.mapSize.x !== 2048) o.mapSize.set(2048, 2048);
+      Object.assign(o.camera, { left: -R, right: R, top: R, bottom: -R, near: R, far: R * 6 }); o.camera.updateProjectionMatrix();
+      o.bias = -0.0006; o.normalBias = 0.02;
+    } else denNang.position.set(-10, 25, 15);
+    // Tô màu tấm theo số giờ bị che của tháng đang chọn
+    const gio = coBong && bong.kq ? bong.kq.thang[ThanhBong.st.thang - 1].tam : null;
+    moHinh.children.forEach(m => {
+      if (!m.userData.tam) return;
+      const o = gio && gio.get(m.userData.tam), muc = o ? BongDo.muc(o.gio, napBong.cfg) : 0;
+      m.material.map = muc ? null : m.userData.anh; m.material.color.set(muc ? ThanhBong.MAU[muc] : '#ffffff'); m.material.needsUpdate = true;
+    });
+    veNgay();
+  }
+  // Mũi tên Bắc nằm trên mặt đất.
+  function veMuiBac(tam, xa, y) {
+    const [bx, bz] = bong.canh.bac, g = new THREE.Group(), goc = new THREE.Vector3(tam[0] + bx * xa, y + 0.05, tam[1] + bz * xa);
+    g.add(new THREE.ArrowHelper(new THREE.Vector3(bx, 0, bz), goc, 3, 0xe8920c, 1, 0.8));
+    const nhan = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, map: anhNen(64, 64, (c) => {
+      c.fillStyle = '#FFB020'; c.beginPath(); c.arc(32, 32, 30, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#0B2A4A'; c.font = '700 40px "Be Vietnam Pro", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('B', 32, 35);
+    }) }));
+    nhan.scale.set(1.4, 1.4, 1); nhan.position.set(goc.x + bx * 3.9, y + 0.8, goc.z + bz * 3.9);
+    g.add(nhan); g.userData.laDat = true; moHinh.add(g);
+  }
 
   // ---------- Vật liệu, hình khối cơ bản ----------
   const VIEN = () => new THREE.LineBasicMaterial({ color: 0x222222 });
@@ -206,19 +272,13 @@ const ManDung3D = (() => {
     const caoNha = SO(hs.dung3d.caoNhaM) && hs.dung3d.caoNhaM > 0 ? hs.dung3d.caoNhaM : 3;
     const yDat = -caoNha;
 
-    // Chiều cao mặt mái tại 1 điểm mặt bằng của từng mảng.
+    // Chiều cao mặt mái của từng mảng (tính chung với phần bóng đổ, js/bong-do.js).
+    BongDo.ganMatMai(dsNC);
     dsNC.forEach((nc, i) => {
       const m = nc.mang, ten = m.ten || 'mảng mái';
-      const cd = i === 0 ? 0 : m.d3.caoDoM;
-      if (i > 0 && !SO(cd)) canhBao.push(`Cao độ "${ten}" so với mái chính chưa nhập → tạm vẽ ngang mái chính.`);
-      nc.caoDo = SO(cd) ? cd : 0;
+      if (i > 0 && !SO(m.d3.caoDoM)) canhBao.push(`Cao độ "${ten}" so với mái chính chưa nhập → tạm vẽ ngang mái chính.`);
       if (m.loai === 'ton' && !SO(m.doDocDo)) canhBao.push(`Độ dốc "${ten}" chưa nhập → tạm vẽ phẳng.`);
-      nc.tanDoc = Math.tan((SO(m.doDocDo) ? m.doDocDo : 0) * Math.PI / 180);
-      // Mỗi mảng mái là 1 mặt phẳng nghiêng liền, tính từ điểm thấp nhất của mảng.
-      const vThap = Math.min(...nc.P.map(p => nc.H.sangRieng(p)[1]));
-      nc.hMai = (p) => nc.caoDo + (nc.H.sangRieng(p)[1] - vThap) * nc.tanDoc;
     });
-    const mangChua = (p) => dsNC.find(nc => HH.namTrong(p, nc.P)) || dsNC[0];
 
     // Mặt đất
     const tatCa = dsNC.flatMap(nc => nc.P);
@@ -229,6 +289,7 @@ const ManDung3D = (() => {
     dat.rotation.x = -Math.PI / 2; dat.position.set(tamX, yDat - 0.02, tamZ);
     dat.userData.laDat = true;
     moHinh.add(dat);
+    if (xemBong && bong && bong.canh) veMuiBac([tamX, tamZ], (coDat - 20) / 3 * 0.71 + 1, yDat);
 
     // Khối nhà + mặt mái + lan can
     for (const nc of dsNC) {
@@ -248,11 +309,11 @@ const ManDung3D = (() => {
 
     // Vật cản
     for (const vc of hs.mai.vatCan.filter(x => x.diem.length >= 3)) {
-      const P = vc.diem.map(f.vatCan(vc)), tam = HH.trongTam(P), nc = mangChua(tam), mat = nc.hMai(tam);
-      if (!SO(vc.caoM)) canhBao.push(`Chiều cao "${vc.ten || 'vật cản'}" chưa nhập → tạm vẽ cao 0,4 m.`);
+      const P = vc.diem.map(f.vatCan(vc)), tam = HH.trongTam(P), { mat, tuDat } = BongDo.mocVatCan(vc, P, dsNC);
+      if (!SO(vc.caoM)) canhBao.push(`Chiều cao "${ManVeMai.tenVatCan(vc)}" chưa nhập → tạm vẽ cao 0,4 m.`);
       const cao = SO(vc.caoM) && vc.caoM > 0 ? vc.caoM : 0.4;
       // Khối nằm ngoài mái (ban công ở góc khuyết…) thì dựng từ mặt đất lên, không để lơ lửng.
-      const ngoai = !dsNC.some(k => HH.namTrong(tam, k.P)) && ['tum', 'khac'].includes(vc.loai), day = ngoai ? yDat : mat;
+      const day = tuDat ? Math.min(yDat, mat) : mat;
       moHinh.add(dungVatCan(vc, P, tam, day, mat + cao - day));
     }
 
@@ -271,7 +332,8 @@ const ManDung3D = (() => {
     const hop3 = new THREE.Box3();
     moHinh.children.forEach(o => { if (!o.userData.laDat) hop3.expandByObject(o); });
     thongKe.caoNhat = hop3.max.y;
-    capNhatThongTin();
+    moHinh.traverse(o => { if (o.isMesh) { o.castShadow = !o.userData.laDat; o.receiveShadow = true; } });
+    capNhatThongTin(); capNhatNang();
   }
 
   function dungVatCan(vc, P, tam, day, cao) {
@@ -309,14 +371,15 @@ const ManDung3D = (() => {
   }
 
   // Tấm pin: tâm g (Vector3), eu = hướng trục u, ev = hướng trục v (mặt bằng), nghiêng t (rad), dau = +1 nếu cao dần theo v.
-  function tamPin(cha, g, eu, ev, t, dau, daiU, daiDoc, doc) {
+  function tamPin(id, g, eu, ev, t, dau, daiU, daiDoc, doc) {
     const s = ev.clone().multiplyScalar(Math.cos(t)).add(new THREE.Vector3(0, dau * Math.sin(t), 0)).normalize();
     let x = eu.clone(), n = new THREE.Vector3().crossVectors(s, x);
     if (n.y < 0) { x.negate(); n.negate(); }
     const m = hop(daiU, 0.035, daiDoc, vl(0xffffff, texPin(doc)), new THREE.LineBasicMaterial({ color: 0x7a8796 }));
     m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, s));
     m.position.copy(g);
-    cha.add(m);
+    m.userData.tam = id; m.userData.anh = m.material.map;
+    moHinh.add(m);
   }
 
   function trucMang(nc) {
@@ -330,7 +393,7 @@ const ManDung3D = (() => {
     const { eu, ev } = trucMang(nc), t = Math.atan(nc.tanDoc);
     for (const tam of tams) {
       const p = nc.H.sangChung([tam.u, tam.v]), k = kichThat(tam);
-      tamPin(moHinh, V3(p, nc.hMai(p) + 0.12), eu, ev, t, 1, k.u, k.doc, k.laDoc);
+      tamPin(tam.id, V3(p, nc.hMai(p) + 0.12), eu, ev, t, 1, k.u, k.doc, k.laDoc);
     }
   }
 
@@ -338,32 +401,17 @@ const ManDung3D = (() => {
     const x = nc.mang.xep, ten = nc.mang.ten || 'mảng mái';
     if (!SO(x.caoKhungM)) canhBao.push(`Chiều cao khung "${ten}" chưa nhập → tạm vẽ 2 m.`);
     if (!SO(x.gocNghieng)) canhBao.push(`Góc nghiêng khung "${ten}" chưa nhập → tạm vẽ phẳng.`);
-    const caoKhung = SO(x.caoKhungM) ? x.caoKhungM : 2;
-    const t = (SO(x.gocNghieng) ? x.gocNghieng : 0) * Math.PI / 180, tanT = Math.tan(t);
-    const H = nc.caoDo + caoKhung, nguoc = x.mepThap === 'nguoc';
+    const { day, H, tanT, nguoc } = BongDo.dayKhung(nc, tams, tp), t = Math.atan(tanT);
     const { eu, ev } = trucMang(nc);
     const thep = vl(0x2b2b2b);
     const P3 = (u, v, y) => V3(nc.H.sangChung([u, v]), y);
 
-    // Gom các hàng tấm sát nhau thành từng dãy khung.
-    const ds = tams.map(tam => {
-      const kt = XepPin.kichThuoc(nc.mang, tam.huong, tp);
-      return { tam, v0: tam.v - kt.dv / 2, v1: tam.v + kt.dv / 2, u0: tam.u - kt.wu / 2, u1: tam.u + kt.wu / 2 };
-    }).sort((a, b) => a.v0 - b.v0);
-    const day = [];
-    for (const o of ds) {
-      const cuoi = day[day.length - 1];
-      if (cuoi && o.v0 <= cuoi.v1 + 0.15) { cuoi.ds.push(o); cuoi.v1 = Math.max(cuoi.v1, o.v1); cuoi.u0 = Math.min(cuoi.u0, o.u0); cuoi.u1 = Math.max(cuoi.u1, o.u1); }
-      else day.push({ ds: [o], v0: o.v0, v1: o.v1, u0: o.u0, u1: o.u1 });
-    }
-
     for (const d of day) {
-      const vThap = nguoc ? d.v1 : d.v0, vCao = nguoc ? d.v0 : d.v1;
+      const { vThap, vCao } = d;
       const nhoLen = Math.abs(d.v1 - d.v0) * tanT;
       for (const o of d.ds) {
         const k = kichThat(o.tam);
-        const y = H + Math.abs(o.tam.v - vThap) * tanT + 0.07;
-        tamPin(moHinh, P3(o.tam.u, o.tam.v, y), eu, ev, t, nguoc ? -1 : 1, k.u, k.doc, k.laDoc);
+        tamPin(o.tam.id, P3(o.tam.u, o.tam.v, d.yTam(o.tam.v)), eu, ev, t, nguoc ? -1 : 1, k.u, k.doc, k.laDoc);
       }
       // Giàn tam giác (răng cưa) dọc theo dãy
       const soGian = Math.max(2, Math.ceil((d.u1 - d.u0) / 2.6) + 1);
@@ -447,7 +495,7 @@ const ManDung3D = (() => {
   function doi() {
     luuSau();
     clearTimeout(henDung);
-    henDung = setTimeout(() => { if (r) { dungMoHinh(); veNgay(); } }, 250);
+    henDung = setTimeout(() => { if (r) { tinhBong(); dungMoHinh(); veNgay(); } }, 250);
   }
 
   function veCaiDat() {
@@ -479,6 +527,8 @@ const ManDung3D = (() => {
   // Dựng ngoài màn hình rồi giải phóng ngay; không lưu gì vào hồ sơ.
   async function chupTheoPhuongAn(hoSo, soTamMang, W = 900, H = 620) {
     const ban = structuredClone(hoSo);
+    // Nhà cao bên cạnh chỉ dùng để xem bóng: bỏ khỏi ảnh báo giá để không che mất tấm pin.
+    if (ban.mai) ban.mai.vatCan = ban.mai.vatCan.filter(v => v.loai !== 'nha-cao');
     if (ban.xepPin) {
       const theoMang = {};
       for (const t of ban.xepPin.tam) (theoMang[t.mang] = theoMang[t.mang] || []).push(t);

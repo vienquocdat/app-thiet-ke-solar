@@ -67,10 +67,14 @@ const ManThongSo = (() => {
       if (!hs.dung3d) hs.dung3d = { caoNhaM: null };
       ds.push({ nhom: 'Mảng mái', nhan: 'Chiều cao nhà (chỉ để vẽ 3D cho đẹp)', dv: 'm', kieu: 'so', batBuoc: false,
         lay: () => hs.dung3d.caoNhaM, dat: (n) => { hs.dung3d.caoNhaM = n; } });
+      ds.push({ nhom: 'Hướng nhà', nhan: 'La bàn chỉ bao nhiêu độ khi nhìn theo chiều lên của ảnh mái', dv: '°', kieu: 'so', batBuoc: false,
+        lay: () => SO(M.huongBac) ? Math.round((360 - M.huongBac) % 360) : null, dat: (n) => { M.huongBac = SO(n) ? (((-n) % 360) + 360) % 360 : null; },
+        ghiChu: 'Dùng để xem bóng đổ. Có thể xoay mũi tên trên ảnh ở bước Vẽ mái.' });
       // --- Vật cản ---
       for (const v of M.vatCan.filter(x => x.diem.length >= 3)) {
-        ds.push({ nhom: 'Vật cản', nhan: `${v.ten || 'Vật cản'}: chiều cao so với mặt mái`, dv: 'm', kieu: 'so', batBuoc: true,
-          lay: () => v.caoM, dat: (n) => { v.caoM = n; } });
+        ds.push({ nhom: 'Vật cản', nhan: `${ManVeMai.tenVatCan(v)}: chiều cao so với mặt mái`, dv: 'm', kieu: 'so', batBuoc: true,
+          lay: () => v.caoM, dat: (n) => { v.caoM = n; },
+          ghiChu: v.loai === 'nha-cao' ? 'Đo từ mặt mái ngay chân tường lên đỉnh mái trên' : null });
       }
     }
     return ds;

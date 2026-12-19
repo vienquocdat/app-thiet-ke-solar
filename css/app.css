@@ -985,3 +985,20 @@ button.tn-hang-pa:focus-visible { outline: 2px solid var(--khung-nhat); outline-
 .hang-dem button:active { transform: scale(0.97); }
 .hang-dem button:disabled { opacity: .4; cursor: default; }
 .bcv-tren .hang-dem { padding: 4px 0; } .bcv-tren .hang-dem:last-child { border-bottom: 0; }
+
+/* Xem bóng đổ (Xếp pin, 3D) và mũi tên Bắc (Vẽ mái) */
+.thanh-bong { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
+.keo-bong { display: block; min-width: 0; }
+.keo-bong > span { display: block; font-size: 14px; line-height: 20px; color: var(--chu-phu); }
+.keo-bong b { font-size: 16px; color: var(--khung); font-variant-numeric: tabular-nums; }
+.the-bong > h4 { margin-top: 0; }
+.the-bong p { margin: 8px 0; }
+.the-bong .nho-dam { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.chu-giai-bong { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 14px; }
+.chu-giai-bong li { display: flex; align-items: center; gap: 8px; }
+.chu-giai-bong i { flex: none; width: 18px; height: 18px; border-radius: 4px; }
+.huong-ket-luan { font-size: 17px; font-weight: 600; color: var(--khung); margin: 0 0 12px; }
+.khung-3d .goi-y-ve { font-size: 15px; font-weight: 500; line-height: 1.4; padding: 8px 12px; background: rgba(11, 42, 74, .88); }
+.khung-3d .goi-y-ve[hidden] { display: none; }
+.hang-nut-cong-cu > .thanh-bong + .nut-chup { align-self: center; }
+@media (min-width: 1024px) { .hang-nut-cong-cu > .thanh-bong { flex-basis: 100%; } }

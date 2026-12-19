@@ -283,6 +283,9 @@ const TiLeMai = (() => {
     const f = (p) => chung(p);
     f.mang = (m) => (theo.get(m.id) && theo.get(m.id).f) || chung;
     f.vatCan = (v) => {
+      // Nhà cao đứng cạnh mái: dùng phép đổi của mảng mái nó áp sát để tường trùng đúng mép mái.
+      const ke = v.loai === 'nha-cao' && ds.find(x => x.id === v.mang && x.diem.length >= 3);
+      if (ke) return f.mang(ke);
       const c = HH.trongTam(v.diem), m = ds.find(x => x.diem.length >= 3 && HH.namTrong(c, x.diem));
       return m ? f.mang(m) : chung;
     };

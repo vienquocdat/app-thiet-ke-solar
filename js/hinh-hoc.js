@@ -78,6 +78,25 @@ const HH = {
     return ds.length >= 3 && !!dau;
   },
 
+  // Cắt đa giác thành các hình lồi: hình lồi giữ nguyên, hình có góc khuyết thì cắt thành tam giác.
+  catLoi(ds) {
+    if (HH.laLoi(ds)) return [ds];
+    const q = HH.dienTichCoDau(ds) >= 0 ? [...ds] : [...ds].reverse(), kq = [];
+    const cheo = (a, b, c) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    while (q.length > 3) {
+      const n = q.length;
+      let k = q.findIndex((b, i) => {
+        const a = q[(i - 1 + n) % n], c = q[(i + 1) % n];
+        return cheo(a, b, c) > 1e-9 && !q.some(p => p !== a && p !== b && p !== c && cheo(a, b, p) >= 0 && cheo(b, c, p) >= 0 && cheo(c, a, p) >= 0);
+      });
+      if (k < 0) { k = q.findIndex((b, i) => Math.abs(cheo(q[(i - 1 + n) % n], b, q[(i + 1) % n])) <= 1e-9); if (k < 0) return kq.length ? kq : [ds]; q.splice(k, 1); continue; }
+      kq.push([q[(k - 1 + n) % n], q[k], q[(k + 1) % n]]);
+      q.splice(k, 1);
+    }
+    if (HH.dienTich(q) > 1e-9) kq.push(q);
+    return kq;
+  },
+
   // Đa giác A nằm trọn trong đa giác B.
   namTronTrong(A, B) {
     if (!A.every(p => HH.namTrong(p, B))) return false;

@@ -10,7 +10,8 @@ const ManXepPin = (() => {
   let hs, luuSau, kv = null, cfg, tp, dsTamPin, dsNC = [], loi = new Map();
   const HIT_M = 0.15;   // thả lệch trong khoảng này thì tấm tự về chỗ vừa
   let chonId = null, cheDoThem = false, nhac = '';
-  let vungBang, vungCongCu, vungTong, oGoiY, nutThem, nutXoay, nutXoa;
+  let vungBang, vungCongCu, vungTong, oGoiY, nutThem, nutXoay, nutXoa, nutBong;
+  let xemBong = false, bong = null, napBong = null, vungBong = null, henBong = null;   // bong: { thieu, canh, kq }
 
   const SO = XepPin.SO;
   const tamCua = () => hs.xepPin.tam;
@@ -19,7 +20,8 @@ const ManXepPin = (() => {
   const coTheXep = () => cfgDu() && tpDu();
 
   async function ve(v, hoSo, hamLuu) {
-    hs = hoSo; luuSau = hamLuu; chonId = null; cheDoThem = false; nhac = '';
+    hs = hoSo; luuSau = hamLuu; chonId = null; cheDoThem = false; nhac = ''; xemBong = false; bong = null;
+    clearTimeout(henBong);
     if (kv) { kv.ngatKetNoi(); kv = null; }
     const f = hs.mai ? ManVeMai.boDoiCuaHoSo(hs) : null;
     const dsMang = (hs.mai ? hs.mai.mangMai : []).filter(m => m.diem.length >= 3);
@@ -32,6 +34,7 @@ const ManXepPin = (() => {
     }
     cfg = {};
     for (const k of CFG) cfg[k] = await DuLieu.giaTri('cau-hinh', k);
+    napBong = await ThanhBong.napCauHinh();
     dsTamPin = (await DuLieu.lay('tam-pin')).bang.dong.filter(d => d.model && d.model !== CAN_DIEN);
     if (!hs.xepPin) hs.xepPin = { maTamPin: null, tam: [] };
     if (!hs.xepPin.maTamPin && dsTamPin.length) hs.xepPin.maTamPin = dsTamPin[0].model;
@@ -44,12 +47,13 @@ const ManXepPin = (() => {
     nutThem = TI.el('button', { type: 'button', onclick: () => { cheDoThem = !cheDoThem; nhac = ''; if (cheDoThem) chonId = null; capNhatNut(); kv.veLai(); } }, ...Icon.chu('plus', 'Thêm tấm'));
     nutXoay = TI.el('button', { type: 'button', hidden: true, onclick: xoayTam }, ...Icon.chu('rotate', 'Xoay'));
     nutXoa = TI.el('button', { type: 'button', hidden: true, onclick: xoaTam }, ...Icon.chu('trash', 'Xóa'));
+    nutBong = TI.el('button', { type: 'button', 'aria-pressed': 'false', onclick: batTatBong }, ...Icon.chu('sun', 'Xem bóng'));
     const khung = TI.el('div', { class: 'khung-ve khung-mat-bang' }, oGoiY,
       TI.el('div', { class: 'nut-noi' },
         TI.el('button', { type: 'button', 'aria-label': 'Phóng to', onclick: () => kv.phong(1.4) }, Icon('plus', { co: 22 })),
         TI.el('button', { type: 'button', 'aria-label': 'Thu nhỏ', onclick: () => kv.phong(1 / 1.4) }, Icon('minus', { co: 22 })),
         TI.el('button', { type: 'button', 'aria-label': 'Vừa khung', onclick: () => kv.vuaKhung() }, Icon('maximize', { co: 22 }))),
-      TI.el('div', { class: 'nut-noi-trai' }, nutThem, nutXoay, nutXoa));
+      TI.el('div', { class: 'nut-noi-trai' }, nutBong, nutThem, nutXoay, nutXoa));
     vungBang = TI.el('div', { class: 'bang-ve' });
     vungCongCu = TI.el('div', { class: 'cong-cu-ve hang-nut-cong-cu' });
     // 1–2 mảng mái: hàng − / + nằm ngay trên khung vẽ; nhiều hơn thì để trong bảng bên dưới cho khỏi lấn chỗ.
@@ -103,9 +107,62 @@ const ManXepPin = (() => {
         TI.el('a', { href: '#/cai-dat', class: 'lien-ket-icon' }, 'Điền trong Cài đặt', Icon('arrow-right', { co: 18 }))) : null);
   }
 
+  // ---------- Xem bóng đổ ----------
+  function batTatBong() {
+    xemBong = !xemBong; cheDoThem = false;
+    nutBong.classList.toggle('chinh', xemBong); nutBong.setAttribute('aria-pressed', String(xemBong));
+    nutBong.replaceChildren(...Icon.chu('sun', xemBong ? 'Tắt bóng' : 'Xem bóng'));
+    if (xemBong) tinhBong(); else bong = null;
+    veBang(); kv.veLai();
+  }
+  function tinhBong() {
+    const thieu = BongDo.thieu(hs, napBong.cfg);
+    bong = { thieu, canh: null, kq: null };
+    if (thieu.length) return;
+    bong.canh = BongDo.dungCanh(hs, fMet, tpDu() ? tp : null);
+    if (bong.canh.nhom.length) bong.kq = BongDo.tinhNam(bong.canh, BongDo.viTri(hs), ThanhBong.nam(), napBong.cfg, napBong.nang);
+  }
+  function veTheBong() {
+    if (!vungBong) return;
+    const mo = vungBong.querySelector('details[open]');
+    vungBong.replaceChildren(xemBong ? ThanhBong.the({ hs, thieu: bong.thieu, kq: bong.kq, cfg: napBong.cfg, coTam: tamCua().length > 0, kWhNam: ThanhBong.sanLuongNam(tamCua().length, tp, napBong) }) : null);
+    const d = vungBong.querySelector('details'); if (mo && d) d.open = true;
+  }
+  // Dời / thêm / bớt tấm khi đang xem bóng: đợi thao tác dừng rồi mới tính lại cả năm.
+  function tinhLaiBong() {
+    if (!xemBong) return;
+    clearTimeout(henBong);
+    henBong = setTimeout(() => { if (!xemBong) return; tinhBong(); veTheBong(); kv.veLai(); }, 150);
+  }
+  const duongBong = (ctx, ds) => { ctx.beginPath(); for (const { P } of ds) { P.forEach((p, i) => { const q = kv.S(p); i ? ctx.lineTo(...q) : ctx.moveTo(...q); }); ctx.closePath(); } };
+  const khungCua = (P) => [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))];
+  // Tô bóng lên 1 mặt (mp), chỉ trong phạm vi các hình "trong".
+  function toBong(ctx, mp, trong, s) {
+    const tat = trong.flat(), ds = BongDo.bongTren(bong.canh, mp, s, khungCua(tat));
+    ctx.save(); duongBong(ctx, trong.map(P => ({ P }))); ctx.clip();
+    ctx.fillStyle = 'rgba(11, 22, 40, .45)';
+    if (ds) { duongBong(ctx, ds); ctx.fill(); } else ctx.fillRect(0, 0, kv.kt.w, kv.kt.h);
+    ctx.restore();
+  }
+  function muiTen(ctx, a, b, mau, rong = 2.5) {
+    const g = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    ctx.strokeStyle = ctx.fillStyle = mau; ctx.lineWidth = rong; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(b[0] - Math.cos(g) * 6, b[1] - Math.sin(g) * 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(...b); ctx.lineTo(b[0] - Math.cos(g - 0.45) * 13, b[1] - Math.sin(g - 0.45) * 13); ctx.lineTo(b[0] - Math.cos(g + 0.45) * 13, b[1] - Math.sin(g + 0.45) * 13); ctx.closePath(); ctx.fill();
+  }
+  function veDauHuong(ctx) {
+    // Mũi tên Bắc ở góc phải, dưới dòng gợi ý.
+    const [bx, by] = bong.canh.bac, c = [kv.kt.w - 34, 96];
+    ctx.beginPath(); ctx.arc(c[0], c[1], 26, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#C9D1D8'; ctx.stroke();
+    muiTen(ctx, [c[0] - bx * 20, c[1] - by * 20], [c[0] + bx * 8, c[1] + by * 8], '#E8920C');
+    ctx.font = '700 13px "Be Vietnam Pro", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#0B2A4A';
+    ctx.fillText('B', c[0] + bx * 17, c[1] + by * 17);
+  }
+
   // ---------- Vẽ mặt bằng ----------
   function veMatBang(ctx, kv) {
-    const { w, h } = kv.kt;
+    const { w, h } = kv.kt, coBong = xemBong && bong && bong.canh;
+    const mt = coBong ? ThanhBong.matTroi(hs) : null, tia = mt && mt.cao > 0 ? BongDo.vecto(mt, bong.canh.bac) : null;
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
     veLuoi(ctx);
     const duong = (P, dong = true) => { ctx.beginPath(); P.forEach((p, i) => { const s = kv.S(p); i ? ctx.lineTo(...s) : ctx.moveTo(...s); }); if (dong) ctx.closePath(); };
@@ -115,25 +172,30 @@ const ManXepPin = (() => {
       duong(nc.P); ctx.fillStyle = mau + '14'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = mau; ctx.stroke();
       const mep = XepPin.chuaMep(nc.mang, cfg);
       if (SO(mep) && mep !== 0) { duong(HH.thuVao(nc.P, mep)); ctx.setLineDash([5, 4]); ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); }
+      if (coBong) continue;       // đang xem bóng: bỏ vạch cam cho khỏi lẫn với màu tấm bị che
       const k = nc.mang.xep.canhGoc, a = nc.P[k], b = nc.P[(k + 1) % nc.P.length];
       ctx.beginPath(); ctx.moveTo(...kv.S(a)); ctx.lineTo(...kv.S(b)); ctx.lineWidth = 4; ctx.strokeStyle = '#f08c00'; ctx.stroke();
     }
+    if (tia) for (const nc of bong.canh.dsNC) toBong(ctx, nc.mp, [nc.P], tia);
     // Vật cản: đỏ = chặn; xám nét đứt = thấp hơn khung nâng nên không chặn.
     const f = fMet;
     const idChan = new Set(dsNC.flatMap(nc => nc.vatCanChan));
     for (const vc of hs.mai.vatCan.filter(v => v.diem.length >= 3)) {
       const P = vc.diem.map(f.vatCan(vc)), chan = idChan.has(vc.id);
-      duong(P); ctx.fillStyle = chan ? '#ffcdd2' : 'rgba(0,0,0,.04)'; ctx.fill();
+      const nha = vc.loai === 'nha-cao';
+      duong(P); ctx.fillStyle = coBong || (nha && !chan) ? '#dfe3e8' : chan ? '#ffcdd2' : 'rgba(0,0,0,.04)'; ctx.fill();
+      if (nha) { ctx.lineWidth = 1.5; ctx.strokeStyle = '#6B7782'; ctx.stroke(); continue; }
       ctx.setLineDash(chan ? [] : [4, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = chan ? '#e53935' : '#90a4ae'; ctx.stroke(); ctx.setLineDash([]);
     }
     // Tấm pin
+    const gioTam = coBong && bong.kq ? bong.kq.thang[ThanhBong.st.thang - 1].tam : null;
     if (tpDu()) {
       const theoMang = new Map(dsNC.map(nc => [nc.mang.id, nc]));
       for (const tam of tamCua()) {
         const nc = theoMang.get(tam.mang); if (!nc) continue;
         const P = XepPin.daGiacTamChung(nc, tam, tp);
         const coLoi = loi.has(tam.id), dangChon = tam.id === chonId;
-        duong(P); ctx.fillStyle = coLoi ? '#d32f2f' : '#1d3557'; ctx.fill();
+        duong(P); ctx.fillStyle = coLoi ? '#d32f2f' : ThanhBong.MAU[mucTam(gioTam, tam.id)]; ctx.fill();
         ctx.lineWidth = 1; ctx.strokeStyle = '#a8b8d8'; ctx.stroke();
         // vạch giữa tấm cho giống tấm thật
         const g1 = trung(P[0], P[1]), g2 = trung(P[3], P[2]), g3 = trung(P[1], P[2]), g4 = trung(P[0], P[3]);
@@ -142,14 +204,42 @@ const ManXepPin = (() => {
         if (dangChon) { duong(P); ctx.lineWidth = 3; ctx.strokeStyle = '#ffca28'; ctx.stroke(); }
       }
     }
+    if (tia) for (const g of bong.canh.nhom) toBong(ctx, g.mp, g.tam.map(t => t.P), tia);
+    if (gioTam) veGioTam(ctx, gioTam);
+    if (coBong) veDauHuong(ctx);
     // Nhãn mảng
     for (const nc of dsNC) {
       const n = tamCua().filter(t => t.mang === nc.mang.id).length;
       const [x, y] = kv.S(HH.trongTam(nc.P));
+      if (coBong) {           // nhãn đè lên số giờ của tấm: thay bằng mũi tên hướng dốc để kiểm tra lại mái
+        if (bong.canh.dsNC.find(n => n.mang.id === nc.mang.id).tanDoc > 0) {
+          // Đặt ngoài mép thấp của mái (chỗ thường trống) để không đè lên tấm.
+          const L = nc.P.map(nc.H.sangRieng), us = L.map(p => p[0]), v0 = Math.min(...L.map(p => p[1])), u = (Math.min(...us) + Math.max(...us)) / 2;
+          const a = kv.S(nc.H.sangChung([u, v0])), q = kv.S(nc.H.sangChung([u, v0 - 1])), l = HH.kc(a, q) || 1, d = [(q[0] - a[0]) / l, (q[1] - a[1]) / l];
+          muiTen(ctx, [a[0] + d[0] * 3, a[1] + d[1] * 3], [a[0] + d[0] * 26, a[1] + d[1] * 26], '#0B2A4A', 2);
+          chu(ctx, 'Dốc xuống', a[0] + d[0] * (d[0] ? 34 + 38 * Math.abs(d[0]) : 0), a[1] + d[1] * 40, '#0B2A4A');
+        }
+        continue;
+      }
       // Đặt nhãn lệch lên trên tâm để không che mũi tên hướng dốc ở giữa mảng.
       chu(ctx, `${nc.mang.ten || 'Mảng mái'}: ${n} tấm`, x, y - 28, MAU_MAI[nc.mang.loai] || '#1f6fbf');
     }
     capNhatGoiY();
+  }
+  const mucTam = (gioTam, id) => { const o = gioTam && gioTam.get(id); return o ? BongDo.muc(o.gio, napBong.cfg) : 0; };
+  function veGioTam(ctx, gioTam) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const g of bong.canh.nhom) for (const t of g.tam) {
+      const o = gioTam.get(t.id), m = mucTam(gioTam, t.id);
+      if (!m) continue;
+      const P = t.P.map(kv.S), w = Math.min(HH.kc(P[0], P[1]), HH.kc(P[1], P[2])), co = Math.min(15, w * 0.42);
+      if (co < 8) continue;     // tấm quá nhỏ trên màn hình: phóng to sẽ hiện số
+      const [x, y] = HH.trongTam(P), chuSo = TI.soVN(o.gio, 1);
+      ctx.font = `700 ${co}px "Be Vietnam Pro", system-ui, sans-serif`;
+      const r = ctx.measureText(chuSo).width / 2 + 4;
+      ctx.fillStyle = loi.has(t.id) ? '#d32f2f' : ThanhBong.MAU[m]; ctx.beginPath(); ctx.roundRect(x - r, y - co * 0.7, 2 * r, co * 1.4, 4); ctx.fill();   // nền cùng màu tấm: bóng phủ lên vẫn đọc được
+      ctx.fillStyle = loi.has(t.id) ? '#fff' : ThanhBong.MAU_CHU[m]; ctx.fillText(chuSo, x, y + 0.5);
+    }
   }
   const trung = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
@@ -174,14 +264,14 @@ const ManXepPin = (() => {
   function capNhatGoiY() {
     if (!oGoiY) return;
     oGoiY.classList.toggle('canh-bao-do', !!nhac);
-    oGoiY.textContent = nhac ? nhac : !coTheXep() ? 'Thiếu số liệu nên chưa xếp được tấm (xem ô vàng trong bảng thông số).'
+    oGoiY.textContent = nhac ? nhac : xemBong && bong ? (bong.thieu.length ? ThanhBong.dongThieu(bong.thieu) : (chonId && ThanhBong.dongTam(bong.kq, chonId, napBong.cfg)) || ThanhBong.dongNang(hs)) : !coTheXep() ? 'Thiếu số liệu nên chưa xếp được tấm (xem ô vàng trong bảng thông số).'
       : cheDoThem ? 'Chạm vào mái để đặt thêm tấm. Bấm "+ Thêm tấm" lần nữa để thôi.'
         : chonId ? 'Tấm này vừa chỗ. Kéo để dời, hoặc dùng nút Xoay / Xóa.'
           : 'Chạm tấm để chọn · kéo tấm để dời · 2 ngón để phóng to';
   }
   function capNhatNut() {
     nutThem.classList.toggle('chinh', cheDoThem);
-    nutThem.disabled = !coTheXep();
+    nutThem.disabled = !coTheXep(); nutThem.hidden = xemBong;
     nutXoay.hidden = nutXoa.hidden = !chonId;
     capNhatGoiY();
   }
@@ -289,7 +379,7 @@ const ManXepPin = (() => {
 
   function sauKhiDoi() {
     kiemTraLai(); xetTam(tamCua().find(t => t.id === chonId));
-    luuSau(); capNhatNut(); capNhatDem(); veTong(); kv.veLai();
+    luuSau(); capNhatNut(); capNhatDem(); veTong(); tinhLaiBong(); kv.veLai();
   }
   // Hàng − số tấm + cho từng mảng mái
   let vungDem = null;
@@ -322,7 +412,8 @@ const ManXepPin = (() => {
   }
 
   function veBang() {
-    vungCongCu.replaceChildren(
+    if (xemBong) vungCongCu.replaceChildren(ThanhBong.thanhKeo(() => { veTheBong(); kv.veLai(); }));
+    else vungCongCu.replaceChildren(
         TI.el('button', { type: 'button', class: 'nut chinh', disabled: !coTheXep(), onclick: () => {
           if (tamCua().length && !confirm('Xếp lại tất cả sẽ xóa cách xếp hiện tại (cả phần đã chỉnh tay). Tiếp tục?')) return;
           for (const nc of dsNC) if (khungNangDu(nc)) tuXepMang(nc);
@@ -339,7 +430,9 @@ const ManXepPin = (() => {
     ];
     for (const nc of dsNC) nd.push(veCaiDatMang(nc));
     vungTong = TI.el('div', { class: 'tong-hop' });
-    vungBang.replaceChildren(...nd, vungTong);
+    vungBong = TI.el('div', {});
+    vungBang.replaceChildren(vungBong, ...nd, vungTong);
+    veTheBong();
     capNhatNut();
     veTong();
   }
@@ -419,7 +512,7 @@ const ManXepPin = (() => {
   }
 
   // Dùng cho kiểm thử
-  const _trangThai = () => ({ kv, chonId, cheDoThem, soLoi: loi.size, loi: [...loi.entries()], tam: hs.xepPin.tam, dsNC, tp });
+  const _trangThai = () => ({ bong, kv, chonId, cheDoThem, soLoi: loi.size, loi: [...loi.entries()], tam: hs.xepPin.tam, dsNC, tp });
   // Số tấm đặt chưa hợp lệ của 1 hồ sơ (bước Báo giá dùng để nhắc).
   async function demLoi(h) {
     const f = h.mai && h.xepPin && h.xepPin.tam.length ? ManVeMai.boDoiCuaHoSo(h) : null;

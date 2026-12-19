@@ -186,12 +186,18 @@ Bảng thuật ngữ (dùng đúng một cách gọi trong toàn app):
 - Điện thoại: khung vẽ tràn ngang, cao gần kín màn hình; thanh công cụ ghim đáy (cao ~72 px); bảng thông số cuộn xuống dưới khung vẽ.
 
 ### Vẽ mái (js/ve-mai.js, phần tính ở js/ti-le-mai.js)
-- Chỉ 2 phần: **Mái nhà** · **Vật cản**. Không có thẻ Tỉ lệ / Đo kiểm tra, không bắt chọn ảnh chụp thẳng hay chéo.
+- 3 phần: **Mái nhà** · **Vật cản** · **Hướng Bắc** (vòng la bàn giữa khung, kéo chữ B hoặc gõ số độ). Không có thẻ Tỉ lệ / Đo kiểm tra, không bắt chọn ảnh chụp thẳng hay chéo.
 - Mái vẽ đúng 1 lần: chạm 4 góc (thứ tự nào cũng được), gõ số đo ngay trên cạnh (`.o-so-do`). Số đo là nhãn nhỏ nằm dọc cạnh, bấm mới thành ô gõ. Cạnh cần đo: nền nắng, viền nét đứt; cạnh nghi gõ sai: viền đỏ. Đang gõ thì ẩn vật cản và nhãn diện tích.
-- Vật cản: chọn loại trên ảnh → chạm 2 góc đối diện → gõ chiều cao ngay tại chỗ.
+- Vật cản: chọn loại trên ảnh → chạm 2 góc đối diện → gõ chiều cao ngay tại chỗ. "Nhà cao" đứng cạnh mái: tường cách mép mái ≤ 1 m thì tự dính vào mép.
 - Chỉ báo "khớp" khi có số đo độc lập để so (cạnh đối diện, cạnh thứ hai của mái nhiều góc). Không in phép kiểm tra lúc nào cũng đúng.
 - Xếp pin: hàng − / số tấm / + cho từng mảng; tấm không vừa tô đỏ, dòng trên khung đổi nền đỏ và ghi thiếu bao nhiêu cm, dời hướng nào; thả lệch ≤ 15 cm thì tự hít.
 - Dòng gợi ý trên ảnh luôn nói đúng 1 việc cần làm tiếp.
+
+### Xem bóng đổ (js/thanh-bong.js, phần tính ở js/bong-do.js)
+- Nút "Xem bóng" / "Tắt bóng" ở góc dưới trái khung Xếp pin và 3D. Khi bật, thanh công cụ đổi thành 2 thanh kéo Giờ và Tháng (`.thanh-bong`); giờ và tháng giữ chung cho 2 màn.
+- Màu tấm theo số giờ bị che: `#1d3557` không che, `#F7C98B` ít, `#E8872B` vừa, `#9A3B00` nhiều; số giờ ghi ngay trên tấm. Đỏ vẫn chỉ dành cho tấm không vừa chỗ. Mốc giờ sửa trong Cài đặt.
+- Đang xem bóng thì ẩn vạch cam (cạnh xếp hàng), hiện mũi tên Bắc và "Dốc xuống" để kiểm tra lại mái.
+- Thiếu hướng Bắc hoặc chiều cao: không vẽ bóng, liệt kê số thiếu kèm liên kết. Sản lượng mất luôn ghi "ước tính" và "chưa đưa vào báo giá".
 
 ## 17. Màn Tính nhanh (js/man-tinh-nhanh.js)
 - Trái "nhà khách thế nào" (nhập), phải "lắp thì được gì" (kết quả). Máy tính: lưới 5fr / 6fr, cột nhập ghim và cuộn riêng. Điện thoại: 1 cột, thanh ghim đáy bấm để cuộn tới kết quả, tự ẩn khi kết quả đã hiện trên màn.
