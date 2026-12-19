@@ -12,9 +12,10 @@ const XepPin = (() => {
   }
 
   function caiDatMacDinh(mang, P) {
+    const ngoai = P.map((_, i) => i).filter(i => laCanhNgoai(P, i)).sort((a, b) => HH.kc(P[b], P[(b + 1) % P.length]) - HH.kc(P[a], P[(a + 1) % P.length]));
     return {
       kieuLap: mang.loai === 'ton' ? 'ap-mai' : 'khung-nang',
-      canhGoc: canhDaiNhat(P),
+      canhGoc: ngoai.length ? ngoai[0] : canhDaiNhat(P),
       huong: 'doc',            // dọc: cạnh dài của tấm vuông góc với cạnh xếp hàng
       gocNghieng: null,        // góc nghiêng tấm trên khung nâng (°)
       caoKhungM: null,         // chiều cao khung nâng so với mặt mái (m)
@@ -36,6 +37,33 @@ const XepPin = (() => {
       sangRieng: (p) => [(p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1], (p[0] - a[0]) * v[0] + (p[1] - a[1]) * v[1]],
       sangChung: ([x, y]) => [a[0] + u[0] * x + v[0] * y, a[1] + u[1] * x + v[1] * y],
     };
+  }
+
+  // Cạnh xếp hàng phải là cạnh ngoài cùng: cả mái nằm về 1 phía của nó (không phải cạnh của góc khuyết).
+  const laCanhNgoai = (P, k) => k >= 0 && k < P.length && P.map(heTruc(P, k).sangRieng).every(p => p[1] > -0.05);
+  // Hồ sơ có cạnh xếp hàng không hợp lệ (mái được chấm lại thành hình khác): đổi sang cạnh ngoài dài nhất,
+  // giữ nguyên chỗ các tấm pin đã đặt. Trả về true nếu có đổi.
+  function chuanCanhGoc(mai, xepPin, tinhF) {
+    let doi = false, f = tinhF();
+    for (const m of mai.mangMai) {
+      if (m.diem.length < 3 || !m.xep) continue;
+      const P = m.diem.map(f.mang(m)), cu = m.xep.canhGoc | 0;
+      if (laCanhNgoai(P, cu)) continue;
+      const dai = (i) => HH.kc(P[i], P[(i + 1) % P.length]);
+      const moi = P.map((_, i) => i).filter(i => laCanhNgoai(P, i)).sort((a, b) => dai(b) - dai(a))[0];
+      if (moi === undefined) continue;
+      // Mái dốc: đổi cạnh xếp hàng thì toạ độ mặt bằng dời theo, nên phải tính lại rồi bù phần dời.
+      m.xep.canhGoc = moi; doi = true; f = tinhF();
+      const P2 = m.diem.map(f.mang(m)), dx = P2[0][0] - P[0][0], dy = P2[0][1] - P[0][1];
+      const A = heTruc(P, Math.min(cu, P.length - 1)), B = heTruc(P2, moi), o = A.sangChung([0, 0]), x = A.sangChung([1, 0]);
+      const u0 = B.sangRieng(o), u1 = B.sangRieng(x), vuong = Math.abs(u1[1] - u0[1]) > 0.7;
+      for (const t of (xepPin ? xepPin.tam : []).filter(t => t.mang === m.id)) {
+        const q = A.sangChung([t.u, t.v]);
+        [t.u, t.v] = B.sangRieng([q[0] + dx, q[1] + dy]);
+        if (vuong) t.huong = t.huong === 'doc' ? 'ngang' : 'doc';
+      }
+    }
+    return doi;
   }
 
   // Góc làm tấm "ngắn lại" khi nhìn từ trên xuống: áp mái → độ dốc mái; khung nâng → góc nghiêng khung.
@@ -203,5 +231,5 @@ const XepPin = (() => {
     return loi;
   }
 
-  return { SO, caiDatMacDinh, nguCanh, kichThuoc, gocChieu, chuaMep, laVatCanChan, daGiacTamChung, tuXep, kiemTra, dichChoVua, timCho, canhDaiNhat, heTruc };
+  return { SO, laCanhNgoai, chuanCanhGoc, caiDatMacDinh, nguCanh, kichThuoc, gocChieu, chuaMep, laVatCanChan, daGiacTamChung, tuXep, kiemTra, dichChoVua, timCho, canhDaiNhat, heTruc };
 })();

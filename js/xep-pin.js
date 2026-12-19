@@ -37,6 +37,7 @@ const ManXepPin = (() => {
     if (!hs.xepPin.maTamPin && dsTamPin.length) hs.xepPin.maTamPin = dsTamPin[0].model;
     tp = dsTamPin.find(d => d.model === hs.xepPin.maTamPin) || null;
     for (const m of dsMang) if (!m.xep) m.xep = XepPin.caiDatMacDinh(m, m.diem.map(f.mang(m)));
+    if (XepPin.chuanCanhGoc(hs.mai, hs.xepPin, () => ManVeMai.boDoiCuaHoSo(hs))) luuSau();
     dungNguCanh();
 
     oGoiY = TI.el('div', { class: 'goi-y-ve' });
@@ -362,7 +363,7 @@ const ManXepPin = (() => {
       TI.el('div', { class: 'co-don-vi' }, TI.oSo(x[k], n => { x[k] = n; luuSau(); }, {
         onchange: () => doi(k, x[k]),
       }), TI.el('i', {}, dv)));
-    const canh = m.diem.map((_, i) => [i, `Cạnh ${i + 1}→${(i + 1) % m.diem.length + 1} (${TI.soVN(HH.kc(f(m.diem[i]), f(m.diem[(i + 1) % m.diem.length])), 2)} m)`]);
+    const canh = m.diem.map((_, i) => [i, `Cạnh ${i + 1}→${(i + 1) % m.diem.length + 1} (${TI.soVN(HH.kc(f(m.diem[i]), f(m.diem[(i + 1) % m.diem.length])), 2)} m)`]).filter(([i]) => XepPin.laCanhNgoai(nc.P, i));
     const n = tamCua().filter(t => t.mang === m.id).length;
     const noiDung = [
       chon('Cách lắp', 'kieuLap', [['ap-mai', 'Áp mái (theo dốc mái)'], ['khung-nang', 'Khung nâng']]),

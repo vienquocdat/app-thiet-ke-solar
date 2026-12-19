@@ -65,6 +65,7 @@ const ManDung3D = (() => {
       if (!m.xep) m.xep = XepPin.caiDatMacDinh(m, m.diem.map(f.mang(m)));
       if (!m.d3) m.d3 = { caoDoM: null, lanCanM: null };
     }
+    if (XepPin.chuanCanhGoc(hs.mai, hs.xepPin, () => ManVeMai.boDoiCuaHoSo(hs))) luuSau();
     if (!hs.dung3d) hs.dung3d = { caoNhaM: null };
     const dsTP = (await DuLieu.lay('tam-pin')).bang.dong;
     tp = hs.xepPin ? dsTP.find(d => d.model === hs.xepPin.maTamPin) || null : null;
@@ -213,7 +214,9 @@ const ManDung3D = (() => {
       nc.caoDo = SO(cd) ? cd : 0;
       if (m.loai === 'ton' && !SO(m.doDocDo)) canhBao.push(`Độ dốc "${ten}" chưa nhập → tạm vẽ phẳng.`);
       nc.tanDoc = Math.tan((SO(m.doDocDo) ? m.doDocDo : 0) * Math.PI / 180);
-      nc.hMai = (p) => nc.caoDo + Math.max(0, nc.H.sangRieng(p)[1]) * nc.tanDoc;
+      // Mỗi mảng mái là 1 mặt phẳng nghiêng liền, tính từ điểm thấp nhất của mảng.
+      const vThap = Math.min(...nc.P.map(p => nc.H.sangRieng(p)[1]));
+      nc.hMai = (p) => nc.caoDo + (nc.H.sangRieng(p)[1] - vThap) * nc.tanDoc;
     });
     const mangChua = (p) => dsNC.find(nc => HH.namTrong(p, nc.P)) || dsNC[0];
 
@@ -245,10 +248,12 @@ const ManDung3D = (() => {
 
     // Vật cản
     for (const vc of hs.mai.vatCan.filter(x => x.diem.length >= 3)) {
-      const P = vc.diem.map(f.vatCan(vc)), tam = HH.trongTam(P), nc = mangChua(tam), day = nc.hMai(tam);
+      const P = vc.diem.map(f.vatCan(vc)), tam = HH.trongTam(P), nc = mangChua(tam), mat = nc.hMai(tam);
       if (!SO(vc.caoM)) canhBao.push(`Chiều cao "${vc.ten || 'vật cản'}" chưa nhập → tạm vẽ cao 0,4 m.`);
       const cao = SO(vc.caoM) && vc.caoM > 0 ? vc.caoM : 0.4;
-      moHinh.add(dungVatCan(vc, P, tam, day, cao));
+      // Khối nằm ngoài mái (ban công ở góc khuyết…) thì dựng từ mặt đất lên, không để lơ lửng.
+      const ngoai = !dsNC.some(k => HH.namTrong(tam, k.P)) && ['tum', 'khac'].includes(vc.loai), day = ngoai ? yDat : mat;
+      moHinh.add(dungVatCan(vc, P, tam, day, mat + cao - day));
     }
 
     // Tấm pin + khung
