@@ -26,22 +26,15 @@ const ManThongSo = (() => {
     const M = hs.mai;
     if (!M || !M.anhNen) {
       lk('Tỉ lệ mái', 'Ảnh mái và tỉ lệ', false, 've-mai', 'Chưa chọn ảnh mái ở bước Vẽ mái');
-    } else if (M.cheDo === 'thang') {
-      if (M.tiLe.diem.length < 2) lk('Tỉ lệ mái', 'Kẻ cạnh chuẩn trên ảnh', false, 've-mai', 'Kẻ ở bước Vẽ mái → Tỉ lệ');
-      ds.push({ nhom: 'Tỉ lệ mái', nhan: 'Chiều dài thật của cạnh chuẩn (đo bằng thước)', dv: 'm', kieu: 'so', batBuoc: true,
-        lay: () => M.tiLe.chieuDaiM, dat: (n) => { M.tiLe.chieuDaiM = n; } });
     } else {
-      if (M.nan.diem.length < 4) lk('Tỉ lệ mái', 'Chấm 4 góc hình chữ nhật chuẩn trên ảnh', false, 've-mai', 'Chấm ở bước Vẽ mái → Tỉ lệ');
-      ds.push({ nhom: 'Tỉ lệ mái', nhan: 'Cạnh A (góc 1→2) đo bằng thước', dv: 'm', kieu: 'so', batBuoc: true,
-        lay: () => M.nan.canhA, dat: (n) => { M.nan.canhA = n; } });
-      ds.push({ nhom: 'Tỉ lệ mái', nhan: 'Cạnh B (góc 2→3) đo bằng thước', dv: 'm', kieu: 'so', batBuoc: true,
-        lay: () => M.nan.canhB, dat: (n) => { M.nan.canhB = n; } });
+      const du = !!ManVeMai.boDoiCuaHoSo(hs);
+      lk('Tỉ lệ mái', 'Số đo cạnh mái bằng thước', du, 've-mai', du ? 'Đã có' : 'Gõ lên cạnh mái ở bước Vẽ mái');
     }
 
     if (M) {
       // --- Mảng mái ---
       const dsMang = M.mangMai.filter(m => m.diem.length >= 3);
-      if (!dsMang.length) lk('Mảng mái', 'Vẽ ít nhất 1 mảng mái', false, 've-mai', 'Vẽ ở bước Vẽ mái → Mảng mái');
+      if (!dsMang.length) lk('Mảng mái', 'Vẽ ít nhất 1 mảng mái', false, 've-mai', 'Chấm góc mái ở bước Vẽ mái');
       dsMang.forEach((m, i) => {
         const ten = m.ten || 'Mảng mái';
         if (!m.xep) m.xep = XepPin.caiDatMacDinh(m, m.diem);
@@ -79,9 +72,6 @@ const ManThongSo = (() => {
         ds.push({ nhom: 'Vật cản', nhan: `${v.ten || 'Vật cản'}: chiều cao so với mặt mái`, dv: 'm', kieu: 'so', batBuoc: true,
           lay: () => v.caoM, dat: (n) => { v.caoM = n; } });
       }
-      // --- Đo kiểm tra ---
-      M.kiemTra.forEach((k, i) => ds.push({ nhom: 'Đo kiểm tra', nhan: `Cạnh kiểm tra ${i + 1}: chiều dài đo bằng thước`, dv: 'm', kieu: 'so', batBuoc: false,
-        lay: () => k.chieuDaiThatM, dat: (n) => { k.chieuDaiThatM = n; } }));
     }
     return ds;
   }

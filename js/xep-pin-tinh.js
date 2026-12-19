@@ -66,10 +66,12 @@ const XepPin = (() => {
 
   // Dựng sẵn dữ liệu hình học cho từng mảng (đổi hết ra mét).
   function nguCanh(mai, f) {
-    const dsVC = mai.vatCan.filter(v => v.diem.length >= 3).map(v => ({ vc: v, P: v.diem.map(f) }));
+    // Mỗi mảng dùng phép đổi riêng (f.mang): mái cao thấp khác nhau có tỉ lệ khác nhau trên ảnh.
+    // Vật cản thuộc mảng nào thì xét ngay trên ảnh, không xét sau khi đổi ra mét.
+    const dsVC = mai.vatCan.filter(v => v.diem.length >= 3);
     return mai.mangMai.filter(m => m.diem.length >= 3 && m.xep).map(mang => {
-      const P = mang.diem.map(f), H = heTruc(P, mang.xep.canhGoc);
-      const lienQuan = dsVC.filter(o => HH.chongNhau(o.P, P));
+      const fm = f.mang(mang), P = mang.diem.map(fm), H = heTruc(P, mang.xep.canhGoc);
+      const lienQuan = dsVC.filter(v => HH.chongNhau(v.diem, mang.diem)).map(v => ({ vc: v, P: v.diem.map(fm) }));
       return {
         mang, P, H, L: P.map(H.sangRieng),
         chan: lienQuan.filter(o => laVatCanChan(mang, o.vc)).map(o => o.P.map(H.sangRieng)),
@@ -133,11 +135,11 @@ const XepPin = (() => {
       if (!HH.namTronTrong(daGiacTam(nc, tam, tp, vd.them), vd.L)) them(tam.id, 'vượt khoảng chừa mép');
       const R = daGiacTam(nc, tam, tp, cfg.chuaVatCanM - SAI_SO);
       if (nc.chan.some(O => HH.chongNhau(R, O))) them(tam.id, 'đè hoặc quá gần vật cản');
-      hinh.push({ id: tam.id, P: daGiacTamChung(nc, tam, tp, -0.001) });
+      hinh.push({ id: tam.id, mang: tam.mang, P: daGiacTamChung(nc, tam, tp, -0.001) });
     }
     for (let i = 0; i < hinh.length; i++) {
       for (let j = i + 1; j < hinh.length; j++) {
-        if (HH.chongNhau(hinh[i].P, hinh[j].P)) { them(hinh[i].id, 'chồng lên tấm khác'); them(hinh[j].id, 'chồng lên tấm khác'); }
+        if (hinh[i].mang === hinh[j].mang && HH.chongNhau(hinh[i].P, hinh[j].P)) { them(hinh[i].id, 'chồng lên tấm khác'); them(hinh[j].id, 'chồng lên tấm khác'); }
       }
     }
     return loi;

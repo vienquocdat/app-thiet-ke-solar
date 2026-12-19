@@ -185,6 +185,13 @@ Bảng thuật ngữ (dùng đúng một cách gọi trong toàn app):
 - Máy tính: khung vẽ bên trái chiếm phần lớn, cao bằng màn hình; cột phải 340 px gồm phần trên (chọn ảnh), thanh công cụ, bảng thông số cuộn riêng. Cột bước bên trái thu thành dải icon 64 px.
 - Điện thoại: khung vẽ tràn ngang, cao gần kín màn hình; thanh công cụ ghim đáy (cao ~72 px); bảng thông số cuộn xuống dưới khung vẽ.
 
+### Vẽ mái (js/ve-mai.js, phần tính ở js/ti-le-mai.js)
+- Chỉ 2 phần: **Mái nhà** · **Vật cản**. Không có thẻ Tỉ lệ / Đo kiểm tra, không bắt chọn ảnh chụp thẳng hay chéo.
+- Mái vẽ đúng 1 lần: chạm 4 góc (thứ tự nào cũng được), gõ số đo ngay trên cạnh (`.o-so-do`). Cạnh cần đo: nền nắng, viền nét đứt; cạnh tự tính: chữ mờ "≈ 9,8".
+- Vật cản: chọn loại trên ảnh → chạm 2 góc đối diện → gõ chiều cao ngay tại chỗ.
+- Chỉ báo "khớp" khi có số đo độc lập để so (cạnh đối diện, cạnh thứ hai của mái nhiều góc). Không in phép kiểm tra lúc nào cũng đúng.
+- Dòng gợi ý trên ảnh luôn nói đúng 1 việc cần làm tiếp.
+
 ## 17. Màn Tính nhanh (js/man-tinh-nhanh.js)
 - Trái "nhà khách thế nào" (nhập), phải "lắp thì được gì" (kết quả). Máy tính: lưới 5fr / 6fr, cột nhập ghim và cuộn riêng. Điện thoại: 1 cột, thanh ghim đáy bấm để cuộn tới kết quả, tự ẩn khi kết quả đã hiện trên màn.
 - Cột nhập chia 3 nhóm có số tròn (Điện nhà khách · Thói quen dùng điện · Mái nhà) ngăn bằng 1 đường viền; ô ít dùng gập trong "Tùy chọn thêm". Ô số đặt trên, thanh trượt dưới; số trong ô 18/600.

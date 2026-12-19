@@ -35,7 +35,7 @@ const ManXepPin = (() => {
     if (!hs.xepPin) hs.xepPin = { maTamPin: null, tam: [] };
     if (!hs.xepPin.maTamPin && dsTamPin.length) hs.xepPin.maTamPin = dsTamPin[0].model;
     tp = dsTamPin.find(d => d.model === hs.xepPin.maTamPin) || null;
-    for (const m of dsMang) if (!m.xep) m.xep = XepPin.caiDatMacDinh(m, m.diem.map(f));
+    for (const m of dsMang) if (!m.xep) m.xep = XepPin.caiDatMacDinh(m, m.diem.map(f.mang(m)));
     dungNguCanh();
 
     oGoiY = TI.el('div', { class: 'goi-y-ve' });
@@ -115,7 +115,7 @@ const ManXepPin = (() => {
     const f = fMet;
     const idChan = new Set(dsNC.flatMap(nc => nc.vatCanChan));
     for (const vc of hs.mai.vatCan.filter(v => v.diem.length >= 3)) {
-      const P = vc.diem.map(f), chan = idChan.has(vc.id);
+      const P = vc.diem.map(f.vatCan(vc)), chan = idChan.has(vc.id);
       duong(P); ctx.fillStyle = chan ? '#ffcdd2' : 'rgba(0,0,0,.04)'; ctx.fill();
       ctx.setLineDash(chan ? [] : [4, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = chan ? '#e53935' : '#90a4ae'; ctx.stroke(); ctx.setLineDash([]);
     }
@@ -267,7 +267,7 @@ const ManXepPin = (() => {
   const khungNangDu = (nc) => nc.mang.xep.kieuLap !== 'khung-nang' || SO(nc.mang.xep.gocNghieng);
 
   function veCaiDatMang(nc) {
-    const m = nc.mang, x = m.xep, f = fMet;
+    const m = nc.mang, x = m.xep, f = fMet.mang(m);
     const doi = (k, gt, xepLai = true) => {
       x[k] = gt; luuSau(); dungNguCanh();
       const ncMoi = dsNC.find(n => n.mang.id === m.id);

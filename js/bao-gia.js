@@ -326,7 +326,7 @@ const ManBaoGia = (() => {
     const S = (p) => [p[0] * s + ox, p[1] * s + oy];
     const duong = (P) => { g.beginPath(); P.forEach((p, i) => { const q = S(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); };
     for (const n of dsNC) { duong(n.P); g.fillStyle = n.mang.loai === 'ton' ? '#efe6f6' : '#e8eef6'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#555'; g.stroke(); }
-    for (const v of hs.mai.vatCan.filter(v => v.diem.length >= 3)) { duong(v.diem.map(f)); g.fillStyle = '#ffd7d7'; g.fill(); g.strokeStyle = '#c62828'; g.lineWidth = 1; g.stroke(); }
+    for (const v of hs.mai.vatCan.filter(v => v.diem.length >= 3)) { duong(v.diem.map(f.vatCan(v))); g.fillStyle = '#ffd7d7'; g.fill(); g.strokeStyle = '#c62828'; g.lineWidth = 1; g.stroke(); }
     if (nc.tp && SO(nc.tp.daiMm)) {
       for (const n of dsNC) {
         const tams = hs.xepPin.tam.filter(t => t.mang === n.mang.id).sort((a, b) => a.v - b.v || a.u - b.u).slice(0, pa.soTamMang[n.mang.id] ?? 0);

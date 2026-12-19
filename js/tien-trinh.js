@@ -59,7 +59,7 @@ const TienTrinh = (() => {
     {
       const thieu = [];
       if (!M || !M.anhNen) thieu.push({ chu: 'Chọn ảnh mái chụp từ drone', href: h('ve-mai') });
-      else if (!ManVeMai.boDoiCuaHoSo(hs)) thieu.push({ chu: 'Tỉ lệ mái: cạnh chuẩn đo bằng thước', href: h('ve-mai') });
+      else if (!ManVeMai.boDoiCuaHoSo(hs)) thieu.push({ chu: 'Số đo cạnh mái bằng thước', href: h('ve-mai') });
       if (!dsMang.length) thieu.push({ chu: 'Vẽ ít nhất 1 mảng mái', href: h('ve-mai') });
       kq['ve-mai'] = { xong: !thieu.length, daLam: !!(M && (M.anhNen || dsMang.length)), thieu,
         tom: thieu.length ? `Thiếu ${thieu.length} mục` : `${dsMang.length} mảng mái` };

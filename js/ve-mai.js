@@ -1,89 +1,71 @@
-// Giai đoạn 2: vẽ mái trên ảnh drone.
-// Mọi điểm lưu theo toạ độ điểm ảnh (pixel) của ảnh nền; đổi ra mét bằng 1 trong 2 cách:
-//  - "thang": ảnh chụp thẳng xuống → kẻ 1 cạnh đã đo, tỉ lệ đều khắp ảnh.
-//  - "nan":   ảnh chụp chéo → chấm 4 góc 1 hình chữ nhật đã đo, app "nắn" ảnh về nhìn thẳng.
+// Giai đoạn 2: vẽ mái trên ảnh drone. Chỉ có 2 phần: "Mái nhà" và "Vật cản".
+//   Mái nhà: chấm các góc mái → gõ số đo bằng thước ngay lên cạnh. Tỉ lệ và kiểm tra tự tính (js/ti-le-mai.js).
+//   Vật cản: chọn loại → chạm 2 góc đối diện → gõ chiều cao.
+// Mọi điểm lưu theo toạ độ điểm ảnh (pixel) của ảnh nền; đổi ra mét khi cần.
 const ManVeMai = (() => {
-  const LOAI_MAI = [['be-tong', 'Mái bê tông'], ['ton', 'Mái tôn']];
-  const LOAI_VAT_CAN = [['bon-nuoc', 'Bồn nước'], ['gieng-troi', 'Giếng trời'], ['tum', 'Tum / hộp kỹ thuật'],
+  const LOAI_MAI = [['be-tong', 'Bê tông'], ['ton', 'Tôn']];
+  const LOAI_VAT_CAN = [['bon-nuoc', 'Bồn nước'], ['gieng-troi', 'Giếng trời'], ['tum', 'Tum'],
     ['anten', 'Cột anten'], ['cay', 'Cây'], ['khac', 'Khác']];
-  const MAU = { 'be-tong': '#1f6fbf', ton: '#8e44ad', vatCan: '#e53935', tiLe: '#2e9e4a', kiemTra: '#f08c00' };
-  const TOI_DA = { tiLe: 2, nan: 4, kiemTra: 2, mangMai: Infinity, vatCan: Infinity };
-  const CONG_CU = [['ti-le', 'Tỉ lệ'], ['mai', 'Mảng mái'], ['vat-can', 'Vật cản'], ['kiem-tra', 'Đo kiểm tra']];
+  const MAU = { 'be-tong': '#1f6fbf', ton: '#8e44ad', vatCan: '#e53935', chon: '#12B5C9', nang: '#FFB020', khung: '#0B2A4A' };
+  const CONG_CU = [['mai', 'Mái nhà'], ['vat-can', 'Vật cản']];
+  const CHU = '"Be Vietnam Pro", system-ui, sans-serif';
+  const COT_ANTEN_M = 0.3;   // ô vuông ký hiệu cho cột anten, chạm 1 lần là đủ
 
   let hs, luuSau, nguongLech;
-  let anh = null, cv, ctx, khungCv, vungBang, vungCongCu, vungTongHop, oGoiY, nutXongNoi, nutLuiNoi;
-  let view = { s: 1, ox: 0, oy: 0 }, kt = { w: 0, h: 0 };
-  let congCu = 'ti-le';
-  let chon = null;        // hình đang chọn: { nhom, id }
-  let dangThem = false;   // chạm vào ảnh = thêm điểm cho hình đang chọn
-  let keo = null;         // điểm đang bị kéo
-  let quanSat = null, henVe = null, idHoSoTruoc = null;
+  let anh = null, cv, ctx, khungCv, lopO, vungBang, vungCongCu, oGoiY, nutNoi, oTrangThai;
+  let view = { s: 1, ox: 0, oy: 0 }, kt = { w: 0, h: 0 }, daPhong = false;
+  let congCu = 'mai';
+  let chonId = null;        // mảng mái hoặc vật cản đang chọn
+  let cham4 = null;         // đang chấm góc mái: { id, nhieuGoc }
+  let datVC = null;         // đang đặt vật cản: { loai, goc1 }
+  let keo = null;           // điểm đang bị kéo
+  let dsO = [];             // các ô số đo nổi trên ảnh: { o, viTri(), i }
+  let quanSat = null, henVe = null, idHoSoTruoc = null, kq = null;
 
+  const SO = (x) => typeof x === 'number' && isFinite(x);
   const tenLoai = (ds, ma) => (ds.find(x => x[0] === ma) || [, ''])[1];
-  const m = () => hs.mai;
+  const M = () => hs.mai;
+  const dsCua = () => congCu === 'mai' ? M().mangMai : M().vatCan;
+  const dangChon = () => dsCua().find(x => x.id === chonId) || null;
+  const tenMang = (m) => m.ten || 'Mảng mái';
+  const tenVatCan = (v) => v.ten || tenLoai(LOAI_VAT_CAN, v.loai) || 'Vật cản';
+  const boDoi = (mai) => TiLeMai.tinh(mai, nguongLech);
+  const tinhLai = () => { kq = boDoi(M()); };
+  const sang = (m) => kq.theo.get(m.id) || { ma: 'chua-ve', chu: '', canhBao: [] };
 
   function maiMoi() {
-    return {
-      anhNen: null, cheDo: 'thang',
-      tiLe: { diem: [], chieuDaiM: null },
-      nan: { diem: [], canhA: null, canhB: null },
-      mangMai: [], vatCan: [], kiemTra: [],
-    };
+    return { anhNen: null, mangMai: [], vatCan: [],
+      // Tỉ lệ kiểu cũ: giữ lại để hồ sơ tạo trước đây vẫn mở đúng.
+      cheDo: 'thang', tiLe: { diem: [], chieuDaiM: null }, nan: { diem: [], canhA: null, canhB: null }, kiemTra: [] };
   }
-
-  // ---------- Đổi điểm ảnh → mét ----------
-  function boDoi() {
-    const M = m();
-    if (M.cheDo === 'thang') {
-      const [a, b] = M.tiLe.diem, L = M.tiLe.chieuDaiM;
-      if (!b || !(L > 0) || HH.kc(a, b) < 1) return null;
-      const k = L / HH.kc(a, b);
-      return p => [p[0] * k, p[1] * k];
-    }
-    const d = M.nan.diem, A = M.nan.canhA, B = M.nan.canhB;
-    if (d.length < 4 || !(A > 0) || !(B > 0)) return null;
-    // Giữ đúng chiều (không bị lật gương) theo thứ tự chấm 4 góc.
-    const dich = HH.dienTichCoDau(d) >= 0 ? [[0, 0], [A, 0], [A, B], [0, B]] : [[A, 0], [0, 0], [0, B], [A, B]];
-    const H = HH.timMaTranNan(d, dich);
-    return H ? p => HH.apMaTran(H, p) : null;
-  }
-  const doDai = (f, a, b) => HH.kc(f(a), f(b));
-  const dienTichM2 = (f, ds) => HH.dienTich(ds.map(f));
 
   // ---------- Khởi tạo màn hình ----------
   async function ve(v, hoSo, hamLuu) {
     hs = hoSo; luuSau = hamLuu;
-    if (!hs.mai) { hs.mai = maiMoi(); }
+    if (!hs.mai) hs.mai = maiMoi();
     nguongLech = await DuLieu.giaTri('cau-hinh', 'nguongLechDoPhanTram');
-    if (typeof nguongLech !== 'number') nguongLech = null;
-    chon = null; dangThem = false; keo = null; anh = null;
+    keo = null; anh = null; cham4 = null; datVC = null; daPhong = false; kq = null;
+    if (hs.id !== idHoSoTruoc) { congCu = 'mai'; chonId = null; idHoSoTruoc = hs.id; }
     if (quanSat) quanSat.disconnect();
-    // Mở hồ sơ khác: chưa có tỉ lệ thì vào thẻ "Tỉ lệ", có rồi thì vào "Mảng mái".
-    if (hs.id !== idHoSoTruoc) { congCu = boDoi() ? 'mai' : 'ti-le'; idHoSoTruoc = hs.id; }
 
     // Tự chọn ảnh nền nếu chưa có: ưu tiên ảnh drone chụp thẳng.
     const dsAnh = hs.hienTrang.anh;
-    if (!m().anhNen && dsAnh.length) {
-      const uuTien = dsAnh.find(a => a.loai === 'drone-thang') || dsAnh.find(a => a.loai === 'drone-cheo') || dsAnh[0];
-      m().anhNen = uuTien.id;
-      if (uuTien.loai === 'drone-cheo') m().cheDo = 'nan';
+    if (!M().anhNen && dsAnh.length) {
+      M().anhNen = (dsAnh.find(a => a.loai === 'drone-thang') || dsAnh.find(a => a.loai === 'drone-cheo') || dsAnh[0]).id;
       luuSau();
     }
 
-    cv = TI.el('canvas', { 'aria-label': 'Ảnh mái để chấm điểm' });
+    cv = TI.el('canvas', { 'aria-label': 'Ảnh mái để chấm góc' });
     ctx = cv.getContext('2d');
-    oGoiY = TI.el('div', { class: 'goi-y-ve' });
-    khungCv = TI.el('div', { class: 'khung-ve' }, cv, oGoiY,
+    oGoiY = TI.el('div', { class: 'goi-y-ve', role: 'status' });
+    lopO = TI.el('div', { class: 'lop-so-do' });
+    nutNoi = TI.el('div', { class: 'nut-noi-trai' });
+    const nutTron = (ten, icon, viec) => TI.el('button', { type: 'button', 'aria-label': ten, title: ten, onclick: viec }, Icon(icon, { co: 22 }));
+    khungCv = TI.el('div', { class: 'khung-ve' }, cv, lopO, oGoiY,
       TI.el('div', { class: 'nut-noi' },
-        TI.el('button', { type: 'button', 'aria-label': 'Phóng to', onclick: () => phong(1.4) }, Icon('plus', { co: 22 })),
-        TI.el('button', { type: 'button', 'aria-label': 'Thu nhỏ', onclick: () => phong(1 / 1.4) }, Icon('minus', { co: 22 })),
-        TI.el('button', { type: 'button', 'aria-label': 'Vừa khung', onclick: () => { vuaKhung(); veLai(); } }, Icon('maximize', { co: 22 }))));
-    nutXongNoi = TI.el('button', { type: 'button', class: 'chinh', hidden: true, onclick: () => { dangThem = false; veBang(); veLai(); } }, ...Icon.chu('check', 'Xong'));
-    nutLuiNoi = TI.el('button', { type: 'button', hidden: true, onclick: () => {
-      const h = layHinh(chon); if (!h) return;
-      h.diem.pop(); luuSau(); veBang(); veLai();
-    } }, ...Icon.chu('arrow-back-up', 'Lùi'));
-    khungCv.append(TI.el('div', { class: 'nut-noi-trai' }, nutXongNoi, nutLuiNoi));
+        nutTron('Phóng to', 'plus', () => phong(1.4)), nutTron('Thu nhỏ', 'minus', () => phong(1 / 1.4)),
+        nutTron('Xem cả ảnh', 'maximize', () => { vuaKhung(); veLai(); })),
+      nutNoi);
     vungBang = TI.el('div', { class: 'bang-ve' });
     vungCongCu = TI.el('div', { class: 'cong-cu-ve' });
 
@@ -92,7 +74,13 @@ const ManVeMai = (() => {
     quanSat = new ResizeObserver(() => doiCo());
     quanSat.observe(khungCv);
     await napAnh();
-    chonCongCu(congCu);
+    TiLeMai.nangCap(M(), anh && anh.naturalWidth);
+    if (congCu === 'mai') {
+      const ds = M().mangMai;
+      if (!ds.find(m => m.id === chonId)) chonId = ds.length ? ds[0].id : null;
+      if (anh && !ds.some(m => m.diem.length >= 3)) batDauCham(ds[0]);   // chưa có mái: cho chấm luôn
+    }
+    veHet();
   }
 
   function veChonAnh() {
@@ -104,215 +92,206 @@ const ManVeMai = (() => {
       hs.hienTrang.anh.push({ id: a.id, loai: 'drone-thang', ghiChu: 'Ảnh vẽ mái' });
       datAnhNen(a.id);
     } });
-    const chonAnh = TI.el('select', { onchange: (e) => {
-      if (!xacNhanDoiAnh()) { e.target.value = m().anhNen || ''; return; }
+    const chonAnh = TI.el('select', { 'aria-label': 'Ảnh mái đang dùng', onchange: (e) => {
+      if (!xacNhanDoiAnh()) { e.target.value = M().anhNen || ''; return; }
       datAnhNen(e.target.value);
     } },
-      TI.el('option', { value: '' }, dsAnh.length ? '— chọn ảnh nền —' : '(hồ sơ chưa có ảnh)'),
-      ...dsAnh.map((a, i) => TI.el('option', { value: a.id, selected: a.id === m().anhNen },
+      TI.el('option', { value: '' }, dsAnh.length ? 'Chọn ảnh mái' : 'Hồ sơ chưa có ảnh'),
+      ...dsAnh.map((a, i) => TI.el('option', { value: a.id, selected: a.id === M().anhNen },
         `Ảnh ${i + 1}: ${tenLoai(ManHoSo.LOAI_ANH, a.loai)}${a.ghiChu ? ' – ' + a.ghiChu : ''}`)));
     return TI.el('div', { class: 'hang-anh-nen' }, chonAnh,
       TI.el('button', { type: 'button', class: 'nut nho', onclick: () => oFile.click() }, ...Icon.chu('upload', 'Tải ảnh')), oFile);
   }
 
-  function coDuLieuVe() {
-    const M = m();
-    return M.tiLe.diem.length || M.nan.diem.length || M.mangMai.length || M.vatCan.length || M.kiemTra.length;
-  }
   function xacNhanDoiAnh() {
-    return !coDuLieuVe() || confirm('Đổi ảnh nền sẽ XÓA toàn bộ điểm đã chấm (tỉ lệ, mảng mái, vật cản, đo kiểm tra). Tiếp tục?');
+    return !(M().mangMai.length || M().vatCan.length) || confirm('Đổi ảnh sẽ xóa các mảng mái và vật cản đã vẽ trên ảnh này. Đổi ảnh?');
   }
-  async function datAnhNen(id) {
-    const M = m();
-    M.anhNen = id || null;
-    M.tiLe.diem = []; M.nan.diem = []; M.mangMai = []; M.vatCan = []; M.kiemTra = [];
-    const meta = hs.hienTrang.anh.find(a => a.id === id);
-    if (meta) M.cheDo = meta.loai === 'drone-cheo' ? 'nan' : 'thang';
-    chon = null; dangThem = false;
+  function datAnhNen(id) {
+    hs.mai = { ...maiMoi(), anhNen: id || null };
+    chonId = null;
     luuSau();
     App.dieuHuong();
   }
 
   async function napAnh() {
-    const id = m().anhNen;
-    if (!id) { veLai(); return; }
-    const ban = await LuuTru.lay('anh', id);
-    if (!ban) { veLai(); return; }
+    const ban = M().anhNen ? await LuuTru.lay('anh', M().anhNen) : null;
+    if (!ban) return;
     anh = await new Promise((ok, loi) => { const i = new Image(); i.onload = () => ok(i); i.onerror = loi; i.src = ban.dataURL; });
     vuaKhung();
-    veLai();
   }
 
+  // ---------- Khung nhìn ----------
   function doiCo() {
-    const r = khungCv.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const dauTien = !kt.w;
+    const r = khungCv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     kt = { w: r.width, h: r.height };
     cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
-    if (dauTien && anh) vuaKhung();
+    if (!daPhong) nhinVua();
     veNgay();
   }
-
+  const tiLeVua = () => Math.min(kt.w / anh.naturalWidth, kt.h / anh.naturalHeight);
   function vuaKhung() {
+    daPhong = false;
     if (!anh || !kt.w) return;
-    const s = Math.min(kt.w / anh.naturalWidth, kt.h / anh.naturalHeight);
+    const s = tiLeVua();
     view = { s, ox: (kt.w - anh.naturalWidth * s) / 2, oy: (kt.h - anh.naturalHeight * s) / 2 };
   }
-  function gioiHanS(s) {
-    if (!anh) return s;
-    const nho = Math.min(kt.w / anh.naturalWidth, kt.h / anh.naturalHeight) * 0.5;
-    return Math.max(nho, Math.min(s, 12));
+  // Mái đang chọn đã chấm xong thì nhìn gần vào mái đó, chừa chỗ cho các ô số đo.
+  function nhinVua() {
+    const m = congCu === 'mai' && !cham4 ? dangChon() : null;
+    if (!anh || !kt.w || !m || m.diem.length < 3) { vuaKhung(); return; }
+    const xs = m.diem.map(p => p[0]), ys = m.diem.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const s = Math.max(tiLeVua(), Math.min((kt.w - 170) / (x1 - x0 || 1), (kt.h - 230) / (y1 - y0 || 1), tiLeVua() * 4));
+    view = { s, ox: kt.w / 2 - (x0 + x1) / 2 * s, oy: kt.h / 2 - (y0 + y1) / 2 * s };
   }
   function phong(heSo, tam = [kt.w / 2, kt.h / 2]) {
-    const s = gioiHanS(view.s * heSo);
-    const ix = (tam[0] - view.ox) / view.s, iy = (tam[1] - view.oy) / view.s;
+    if (!anh) return;
+    daPhong = true;
+    const s = gioiHanS(view.s * heSo), ix = (tam[0] - view.ox) / view.s, iy = (tam[1] - view.oy) / view.s;
     view = { s, ox: tam[0] - ix * s, oy: tam[1] - iy * s };
     veLai();
   }
+  const gioiHanS = (s) => anh ? Math.max(tiLeVua() * 0.5, Math.min(s, 12)) : s;
 
-  // ---------- Chọn hình ----------
-  function nhomCuaCongCu() {
-    if (congCu === 'ti-le') return [m().cheDo === 'thang' ? 'tiLe' : 'nan'];
-    return [{ mai: 'mangMai', 'vat-can': 'vatCan', 'kiem-tra': 'kiemTra' }[congCu]];
+  // ---------- Việc chính ----------
+  function batDauCham(m) {
+    if (!m) {
+      m = { id: TI.taoId('mai'), ten: `Mảng ${M().mangMai.length + 1}`, loai: 'be-tong', doDocDo: 0, diem: [], canh: [] };
+      M().mangMai.push(m);
+    }
+    m.diem = []; m.canh = [];
+    chonId = m.id; cham4 = { id: m.id, nhieuGoc: false };
   }
-  function layHinh(c) {
-    if (!c) return null;
-    if (c.nhom === 'tiLe') return m().tiLe;
-    if (c.nhom === 'nan') return m().nan;
-    return (m()[c.nhom] || []).find(x => x.id === c.id) || null;
+  function xongCham() {
+    const m = dangChon(); if (!m) return;
+    m.diem = TiLeMai.xepVong(m.diem);
+    m.canh = m.diem.map(() => null);
+    cham4 = null; daPhong = false;
+    luuSau(); nhinVua(); veHet();
   }
-  const laChon = (nhom, id) => chon && chon.nhom === nhom && (id === undefined || chon.id === id);
-
+  function boCham() {       // thôi chấm: mảng chưa đủ góc thì bỏ đi
+    if (!cham4) return;
+    M().mangMai = M().mangMai.filter(m => m.diem.length >= 3 || m.id !== cham4.id);
+    cham4 = null; chonId = M().mangMai.length ? M().mangMai[0].id : null;
+  }
   function chonCongCu(ma) {
-    congCu = ma; keo = null;
-    if (ma === 'ti-le') {
-      const nhom = m().cheDo === 'thang' ? 'tiLe' : 'nan';
-      chon = { nhom };
-      dangThem = layHinh(chon).diem.length < TOI_DA[nhom];
-    } else { chon = null; dangThem = false; }
-    veBang(); veLai();
+    if (ma === congCu) return;
+    boCham(); datVC = null; congCu = ma;
+    chonId = ma === 'mai' && M().mangMai.length ? M().mangMai[0].id : null;
+    if (ma === 'mai' && anh && !M().mangMai.length) batDauCham();
+    luuSau(); veHet();
+  }
+  const coTiLe = () => !!kq.f;
+
+  // Hình chữ nhật có 2 góc đối diện là a, b (điểm ảnh), các cạnh song song với mái chứa nó.
+  function hopTheoMai(a, b, m) {
+    const f = m ? kq.f.mang(m) : kq.f, P = m ? m.diem.map(f) : [[0, 0], [1, 0]];
+    const L = HH.kc(P[0], P[1]) || 1, u = [(P[1][0] - P[0][0]) / L, (P[1][1] - P[0][1]) / L];
+    const sangU = (p) => { const q = f(p); return [q[0] * u[0] + q[1] * u[1], -q[0] * u[1] + q[1] * u[0]]; };
+    const A = sangU(a), B = sangU(b), ve0 = TiLeMai.nguoc(f, a, 40);
+    const veAnh = (x, y) => ve0([x * u[0] - y * u[1], x * u[1] + y * u[0]]);
+    return { A, B, veAnh, diem: [a, veAnh(B[0], A[1]), b, veAnh(A[0], B[1])] };
+  }
+  const mangChua = (p) => M().mangMai.find(m => m.diem.length >= 3 && HH.namTrong(p, m.diem)) || null;
+
+  function themVatCan(a, b) {
+    const m = mangChua(a) || (b && mangChua(b));
+    let diem;
+    if (!b) {               // cột anten: chạm 1 lần
+      const h = hopTheoMai(a, a, m), r = COT_ANTEN_M / 2, [x, y] = h.A;
+      diem = [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]].map(q => h.veAnh(...q));
+    } else {
+      const h = hopTheoMai(a, b, m);
+      if (Math.min(Math.abs(h.A[0] - h.B[0]), Math.abs(h.A[1] - h.B[1])) < 0.1) {
+        TI.thongBao('2 điểm thẳng hàng với cạnh mái. Chạm góc chéo đối diện của vật cản.', 'loi');
+        return false;
+      }
+      diem = h.diem;
+    }
+    const v = { id: TI.taoId('vc'), ten: '', loai: datVC.loai, caoM: null, hop: true, diem };
+    M().vatCan.push(v); chonId = v.id; datVC = null;
+    return true;
+  }
+  // Dài × rộng (m) của vật cản hình hộp.
+  function coVatCan(v) {
+    const f = kq.f.vatCan(v), P = v.diem.map(f);
+    return [HH.kc(P[0], P[1]), HH.kc(P[1], P[2])];
+  }
+  function datCoVatCan(v, i, met) {
+    const m = mangChua(HH.trongTam(v.diem)), h = hopTheoMai(v.diem[0], v.diem[2], m);
+    const tam = [(h.A[0] + h.B[0]) / 2, (h.A[1] + h.B[1]) / 2], co = [Math.abs(h.B[0] - h.A[0]), Math.abs(h.B[1] - h.A[1])];
+    co[i] = met;
+    const [x, y] = co.map(c => c / 2);
+    v.diem = [[-x, -y], [x, -y], [x, y], [-x, y]].map(q => h.veAnh(tam[0] + q[0], tam[1] + q[1]));
   }
 
   // ---------- Vẽ lên khung ----------
   function veLai() { if (!henVe) henVe = requestAnimationFrame(() => { henVe = null; veNgay(); }); }
   const S = p => [p[0] * view.s + view.ox, p[1] * view.s + view.oy];
+  const trungDiem = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
   function veNgay() {
-    if (!ctx) return;
+    if (!ctx || !kq) return;
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#1b1f24'; ctx.fillRect(0, 0, kt.w, kt.h);
-    capNhatGoiY();
-    if (!anh) return;
-    ctx.save(); ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
-    ctx.drawImage(anh, 0, 0); ctx.restore();
-
-    const M = m(), f = boDoi();
-    for (const x of M.mangMai) veDaGiac(x.diem, MAU[x.loai] || MAU['be-tong'], laChon('mangMai', x.id), f, x.ten || 'Mảng mái');
-    // Vật cản nhỏ, đứng sát nhau: chỉ vẽ số tròn, tên và diện tích xem ở danh sách (cùng số) bên bảng.
-    M.vatCan.forEach((x, i) => veDaGiac(x.diem, MAU.vatCan, laChon('vatCan', x.id), f, tenVatCan(x), { soThuTu: i + 1 }));
-    if (M.cheDo === 'thang') {
-      veDoan(M.tiLe.diem, MAU.tiLe, laChon('tiLe'), M.tiLe.chieuDaiM > 0 ? `${TI.soVN(M.tiLe.chieuDaiM)} m (chuẩn)` : 'cạnh chuẩn');
-    } else {
-      veDaGiac(M.nan.diem, MAU.tiLe, laChon('nan'), null, null, { netDut: true, danhSo: true, khongTo: true });
-      if (M.nan.diem.length >= 2) {
-        const d = M.nan.diem;
-        veChu('A', ...trungDiem(S(d[0]), S(d[1])), MAU.tiLe);
-        if (d.length >= 3) veChu('B', ...trungDiem(S(d[1]), S(d[2])), MAU.tiLe);
+    ctx.fillStyle = '#1B2430'; ctx.fillRect(0, 0, kt.w, kt.h);
+    if (anh) {
+      ctx.save(); ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
+      ctx.drawImage(anh, 0, 0); ctx.restore();
+      for (const m of M().mangMai) {
+        const chon = congCu === 'mai' && m.id === chonId;
+        veHinh(m.diem, MAU[m.loai] || MAU['be-tong'], chon, cham4 && chon, sang(m).gocHong);
+        if (m.diem.length >= 3 && congCu === 'mai' && !(cham4 && chon)) {   // đang đánh dấu vật cản thì không để nhãn che mái
+          const dt = dienTichThat(m);
+          veNhan([tenMang(m), ...(dt ? [`${TI.soVN(dt, 1)} m²`] : [])], ...HH.trongTam(m.diem.map(S)));
+        }
       }
+      // Vật cản nhỏ, đứng sát nhau: chỉ vẽ số tròn, tên xem ở danh sách cùng số.
+      M().vatCan.forEach((v, i) => {
+        veHinh(v.diem, MAU.vatCan, congCu === 'vat-can' && v.id === chonId);
+        if (v.diem.length >= 3) veSoTron(i + 1, ...HH.trongTam(v.diem.map(S)));
+      });
+      if (datVC && datVC.goc1) veDinh(S(datVC.goc1), MAU.chon, true);
+      if (keo) veKinhLup();
     }
-    for (const [i, k] of M.kiemTra.entries()) {
-      let nhan = `KT${i + 1}`;
-      if (f && k.diem.length === 2) nhan += `: ${TI.soVN(doDai(f, ...k.diem), 2)} m`;
-      veDoan(k.diem, MAU.kiemTra, laChon('kiemTra', k.id), nhan);
-    }
-    if (keo) veKinhLup();
+    datViTriO();
+    oGoiY.style.visibility = keo ? 'hidden' : '';   // đang kéo điểm thì nhường chỗ cho kính lúp
   }
 
-  const trungDiem = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  function tenVatCan(x) { return x.ten || tenLoai(LOAI_VAT_CAN, x.loai) || 'Vật cản'; }
-
-  function veDinh(p, mau, to) {
-    ctx.beginPath(); ctx.arc(p[0], p[1], to ? 7 : 3.5, 0, Math.PI * 2);
-    ctx.fillStyle = to ? '#fff' : mau; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = mau; ctx.stroke();
-  }
-
-  function veChu(chu, x, y, mau = '#111', co = 12) {
-    ctx.font = `600 ${co}px system-ui, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const dong = String(chu).split('\n');
-    dong.forEach((d, i) => {
-      const yy = y + (i - (dong.length - 1) / 2) * (co + 3);
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.strokeText(d, x, yy);
-      ctx.fillStyle = mau; ctx.fillText(d, x, yy);
-    });
-  }
-
-  function veDaGiac(diem, mau, dangChon, f, ten, tuy = {}) {
+  function veHinh(diem, mau, chon, dangCham, gocHong) {
     if (!diem.length) return;
-    const P = diem.map(S);
-    ctx.setLineDash(tuy.netDut ? [7, 5] : []);
-    ctx.lineWidth = dangChon ? 2.5 : 1.6; ctx.strokeStyle = mau;
-    ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
-    if (P.length >= 3) {
-      ctx.closePath();
-      if (!tuy.khongTo) { ctx.fillStyle = mau + (dangChon ? '40' : '26'); ctx.fill(); }
-    }
-    ctx.stroke(); ctx.setLineDash([]);
-    P.forEach((p, i) => {
-      veDinh(p, mau, dangChon);
-      if (tuy.danhSo) veChu(String(i + 1), p[0] + 12, p[1] - 12, mau, 13);
-    });
-    if (f && dangChon && diem.length >= 2) {
-      const n = diem.length >= 3 ? diem.length : 1;
-      for (let i = 0; i < n; i++) {
-        const a = diem[i], b = diem[(i + 1) % diem.length];
-        veChu(`${TI.soVN(doDai(f, a, b), 2)} m`, ...trungDiem(S(a), S(b)), mau, 11);
-      }
-    }
-    if (tuy.soThuTu && diem.length >= 3) {
-      veSoTron(tuy.soThuTu, ...HH.trongTam(P));
-    } else if (f && ten !== null && diem.length >= 3) {
-      const [x, y] = HH.trongTam(P);
-      veNhan([ten, `${TI.soVN(dienTichM2(f, diem), 1)} m²`], x, y, mau);
-    }
+    const P = diem.map(S), net = chon ? MAU.chon : mau;
+    ctx.beginPath(); P.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p));
+    if (P.length >= 3 && !dangCham) { ctx.closePath(); ctx.fillStyle = mau + (chon ? '38' : '2E'); ctx.fill(); }
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = chon ? 5 : 3.5; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
+    ctx.lineWidth = chon ? 2.5 : 1.8; ctx.strokeStyle = net; ctx.stroke();
+    if (chon) P.forEach((p, i) => veDinh(p, i === gocHong ? MAU.vatCan : net, true));
   }
-
+  function veDinh(p, mau) {
+    ctx.beginPath(); ctx.arc(p[0], p[1], 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = mau; ctx.stroke();
+  }
   // Số tròn màu nắng đánh dấu vật cản (khớp số trong danh sách vật cản).
   function veSoTron(so, x, y) {
     ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFB020'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#0B2A4A'; ctx.stroke();
-    ctx.font = '700 11px "Be Vietnam Pro", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#0B2A4A'; ctx.fillText(String(so), x, y + 0.5);
+    ctx.fillStyle = MAU.nang; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = MAU.khung; ctx.stroke();
+    ctx.font = `700 11px ${CHU}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = MAU.khung; ctx.fillText(String(so), x, y + 0.5);
   }
-
   // Nhãn trên nền trắng bo góc: đọc được trên mọi nền ảnh.
-  function veNhan(dong, x, y, mau) {
-    ctx.font = '600 12px "Be Vietnam Pro", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const cao = 16, rong = Math.max(...dong.map(d => ctx.measureText(d).width)) + 16, tong = dong.length * cao + 8;
-    ctx.fillStyle = 'rgba(255,255,255,.92)';
+  function veNhan(dong, x, y) {
+    ctx.font = `600 13px ${CHU}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const cao = 18, rong = Math.max(...dong.map(d => ctx.measureText(d).width)) + 18, tong = dong.length * cao + 8;
+    ctx.fillStyle = 'rgba(255,255,255,.94)';
     ctx.beginPath(); ctx.roundRect(x - rong / 2, y - tong / 2, rong, tong, 6); ctx.fill();
-    ctx.fillStyle = mau;
+    ctx.fillStyle = MAU.khung;
     dong.forEach((d, i) => ctx.fillText(d, x, y - tong / 2 + 4 + cao / 2 + i * cao));
   }
-
-  function veDoan(diem, mau, dangChon, nhan) {
-    if (!diem.length) return;
-    const P = diem.map(S);
-    if (P.length === 2) {
-      ctx.lineWidth = dangChon ? 3 : 2; ctx.strokeStyle = mau;
-      ctx.beginPath(); ctx.moveTo(...P[0]); ctx.lineTo(...P[1]); ctx.stroke();
-      veChu(nhan, ...trungDiem(P[0], P[1]), mau, 11);
-    }
-    P.forEach(p => veDinh(p, mau, dangChon || P.length < 2));
-  }
-
   // Kính lúp: khi kéo 1 điểm, ngón tay che mất chỗ đang chấm → hiện phóng to ở góc trên.
   function veKinhLup() {
-    const p = keo.diem, sp = S(p), r = 58;
-    const cx = sp[0] < kt.w / 2 ? kt.w - r - 10 : r + 10, cy = r + 10;
-    const z = Math.max(view.s * 3, 1.5);
+    const p = keo.diem(), sp = S(p), r = 58;
+    const cx = sp[0] < kt.w / 2 ? kt.w - r - 10 : r + 10, cy = r + 10, z = Math.max(view.s * 3, 1.5);
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
     ctx.fillStyle = '#000'; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
@@ -320,77 +299,102 @@ const ManVeMai = (() => {
     ctx.restore();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#ff1744'; ctx.lineWidth = 1;
+    ctx.strokeStyle = MAU.chon; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cx - 14, cy); ctx.lineTo(cx + 14, cy); ctx.moveTo(cx, cy - 14); ctx.lineTo(cx, cy + 14); ctx.stroke();
   }
 
-  function capNhatGoiY() {
-    if (!oGoiY) return;
-    oGoiY.style.visibility = keo ? 'hidden' : '';   // đang kéo điểm thì nhường chỗ cho kính lúp
-    let chu;
-    if (!anh) chu = 'Chọn hoặc tải ảnh mái ở ô phía trên.';
-    else if (dangThem && chon) {
-      const n = (layHinh(chon) || { diem: [] }).diem.length;
-      chu = {
-        tiLe: `Chạm để chấm đầu ${n + 1}/2 của cạnh đã đo bằng thước`,
-        nan: `Chạm góc ${n + 1}/4 của hình chữ nhật đã đo (đi vòng 1 chiều)`,
-        kiemTra: `Chạm đầu ${n + 1}/2 của cạnh kiểm tra`,
-        mangMai: n >= 3 ? `Chạm để thêm góc (đã có ${n}). Đủ góc thì bấm "Xong"` : `Chạm để chấm góc ${n + 1} của mảng mái`,
-        vatCan: n >= 3 ? `Chạm để thêm góc (đã có ${n}). Đủ góc thì bấm "Xong"` : `Chạm để chấm góc ${n + 1} của vật cản`,
-      }[chon.nhom];
-    } else chu = 'Kéo để dời ảnh · 2 ngón để phóng to · kéo chấm tròn để chỉnh';
-    oGoiY.textContent = chu;
-    // Nút nổi trên ảnh khi đang chấm mảng mái / vật cản / cạnh kiểm tra.
-    const h = dangThem && chon ? layHinh(chon) : null;
-    const laDaGiac = h && (chon.nhom === 'mangMai' || chon.nhom === 'vatCan');
-    nutXongNoi.hidden = !(laDaGiac && h.diem.length >= 3);
-    nutLuiNoi.hidden = !(h && h.diem.length > 0);
+  // ---------- Ô số đo nổi trên ảnh ----------
+  const doCanh = (m, i) => sang(m).f ? TiLeMai.doDaiThat(m, sang(m).f, m.diem[i], m.diem[(i + 1) % m.diem.length]) : null;
+  const dienTichThat = (m) => sang(m).f ? HH.dienTich(m.diem.map(sang(m).f)) / TiLeMai.cosDoc(m) : null;
+
+  function oNoi(nhan, truoc, gt, khiDoi, viTri) {
+    const o = TI.oSo(gt, (n) => { khiDoi(n); luuSau(); tinhLai(); capNhat(); }, { 'aria-label': nhan, enterkeyhint: 'next' });
+    o.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const k = dsO.findIndex(x => x.o === o), sau = [...dsO.slice(k + 1), ...dsO.slice(0, k)].find(x => x.can());
+      if (sau) sau.o.focus(); else o.blur();
+    });
+    const vo = TI.el('label', { class: 'o-so-do' }, truoc ? TI.el('span', {}, truoc) : null, o, TI.el('span', {}, 'm'));
+    return { vo, o, viTri };
+  }
+  function dungO() {
+    dsO = [];
+    const x = dangChon();
+    if (x && congCu === 'mai' && !cham4 && x.diem.length >= 3) {
+      dsO = x.diem.map((_, i) => ({
+        ...oNoi(`Chiều dài cạnh ${i + 1}, đo bằng thước (mét)`, '', TiLeMai.canhCua(x, i), (n) => { x.canh[i] = n > 0 ? n : null; },
+          () => {           // giữa cạnh, đẩy ra phía ngoài mái
+            const a = S(x.diem[i]), b = S(x.diem[(i + 1) % x.diem.length]), g = trungDiem(a, b), c = HH.trongTam(x.diem.map(S));
+            let n = [b[1] - a[1], a[0] - b[0]]; const l = Math.hypot(...n) || 1; n = [n[0] / l, n[1] / l];
+            if ((g[0] - c[0]) * n[0] + (g[1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
+            return [g[0] + n[0] * (Math.abs(n[0]) * 26 + 28), g[1] + n[1] * 30];
+          }),
+        can: () => canDo(x).includes(i),
+        capNhat(o) { const d = doCanh(x, i); o.placeholder = d ? `≈ ${TI.soVN(d, 2)}` : 'Số đo'; },
+      }));
+    } else if (x && congCu === 'vat-can' && !datVC && x.diem.length >= 3) {
+      dsO = [{
+        ...oNoi(`Chiều cao ${tenVatCan(x)} so với mặt mái (mét)`, 'Cao', x.caoM, (n) => { x.caoM = n > 0 ? n : null; },
+          () => { const P = x.diem.map(S); return [HH.trongTam(P)[0], Math.max(...P.map(p => p[1])) + 34]; }),
+        can: () => !(x.caoM > 0), capNhat(o) { o.placeholder = 'Số đo'; },
+      }];
+    }
+    lopO.replaceChildren(...dsO.map(x => x.vo));
+  }
+  // Các cạnh nên đo tiếp: mái 4 góc cần 2 cạnh kề nhau, mái khác cần cạnh dài nhất.
+  function canDo(m) {
+    const n = m.diem.length, co = (i) => !!TiLeMai.canhCua(m, i), k = sang(m).ma;
+    if (k === 'du' || k === 'goc-lech') return [];
+    const dai = (i) => HH.kc(m.diem[i], m.diem[(i + 1) % n]);
+    const lon = (ds) => [...ds].sort((a, b) => dai(b) - dai(a))[0];
+    const tat = m.diem.map((_, i) => i), da = tat.filter(co);
+    if (n !== 4) return da.length ? [] : [lon(tat)];
+    if (!da.length) { const a = lon(tat); return [a, lon([(a + 1) % 4, (a + 3) % 4])]; }
+    return [lon([(da[0] + 1) % 4, (da[0] + 3) % 4])];
+  }
+  function datViTriO() {
+    for (const x of dsO) {
+      const [px, py] = x.viTri(), r = x.vo.offsetWidth / 2 + 6, c = x.vo.offsetHeight / 2 + 6;
+      x.vo.style.transform = `translate(${kep(px, r, kt.w - r)}px, ${kep(py, c + 44, kt.h - c)}px) translate(-50%, -50%)`;
+    }
   }
 
   // ---------- Chạm, kéo, phóng to ----------
   const conTro = new Map();
   let cu = null;
-  function toaDo(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  const toaDo = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const sangAnh = ([x, y]) => [(x - view.ox) / view.s, (y - view.oy) / view.s];
   const kep = (v, a, b) => Math.max(a, Math.min(b, v));
+  const trongAnh = (q) => [kep(q[0], 0, anh.naturalWidth), kep(q[1], 0, anh.naturalHeight)];
 
-  // Tìm điểm gần chỗ chạm (chỉ trong các hình thuộc công cụ đang dùng).
+  // Góc gần chỗ chạm của hình đang chọn (hình khác phải chọn trước, tránh kéo nhầm).
   function timDiem(p, banKinh) {
+    const x = dangChon();
+    if (!x || datVC) return null;
     let tot = null;
-    for (const nhom of nhomCuaCongCu()) {
-      const ds = nhom === 'tiLe' ? [m().tiLe] : nhom === 'nan' ? [m().nan] : m()[nhom];
-      for (const h of ds) {
-        h.diem.forEach((d, i) => {
-          const kc = HH.kc(S(d), p) - (laChon(nhom, h.id) ? 4 : 0);
-          if (kc < banKinh && (!tot || kc < tot.kc)) tot = { kc, nhom, id: h.id, diem: d, chiSo: i };
-        });
-      }
-    }
+    x.diem.forEach((d, i) => { const l = HH.kc(S(d), p); if (l < banKinh && (!tot || l < tot.l)) tot = { l, x, i }; });
     return tot;
   }
-  function timHinh(p) {
-    for (const nhom of nhomCuaCongCu()) {
-      if (nhom === 'tiLe' || nhom === 'nan') return { nhom };
-      const ds = m()[nhom];
-      for (let i = ds.length - 1; i >= 0; i--) {
-        const P = ds[i].diem.map(S);
-        if ((P.length >= 3 && HH.namTrong(p, P)) || (P.length === 2 && HH.kcDenDoan(p, P[0], P[1]) < 14)) return { nhom, id: ds[i].id };
-      }
-    }
-    return null;
+  function keoGoc({ x, i }, q) {
+    if (congCu === 'vat-can' && x.hop && coTiLe()) {   // vật cản hình hộp: giữ góc đối diện, luôn vuông theo mái
+      const doi = (i + 2) % 4, r = hopTheoMai(x.diem[doi], q, mangChua(HH.trongTam(x.diem))).diem;
+      r.forEach((p, k) => { x.diem[(doi + k) % 4] = p; });
+    } else x.diem[i] = q;
   }
 
   function ganSuKien() {
     conTro.clear(); cu = null;
     cv.addEventListener('pointerdown', (e) => {
       if (!anh) return;
+      if (lopO.contains(document.activeElement)) document.activeElement.blur();
       try { cv.setPointerCapture(e.pointerId); } catch (_) { /* bỏ qua */ }
       const p = toaDo(e);
       conTro.set(e.pointerId, p);
       if (conTro.size === 1) {
-        const trung = timDiem(p, e.pointerType === 'touch' ? 24 : 11);
+        const trung = timDiem(p, e.pointerType === 'touch' ? 26 : 13);
         cu = { loai: 'mot', bd: p, ox: view.ox, oy: view.oy, daDi: false, trung };
-        if (trung) { const q = sangAnh(p); keo = { diem: trung.diem, lech: [trung.diem[0] - q[0], trung.diem[1] - q[1]] }; }
+        if (trung) { const q = sangAnh(p), d = trung.x.diem[trung.i]; cu.lech = [d[0] - q[0], d[1] - q[1]]; }
       } else if (conTro.size === 2) {
         keo = null;
         const [a, b] = [...conTro.values()];
@@ -406,17 +410,18 @@ const ManVeMai = (() => {
         const [a, b] = [...conTro.values()];
         const s = gioiHanS(cu.s0 * HH.kc(a, b) / cu.d0), g = trungDiem(a, b);
         const ix = (cu.g0[0] - cu.ox) / cu.s0, iy = (cu.g0[1] - cu.oy) / cu.s0;
-        view = { s, ox: g[0] - ix * s, oy: g[1] - iy * s };
+        view = { s, ox: g[0] - ix * s, oy: g[1] - iy * s }; daPhong = true;
         veLai();
       } else if (cu && cu.loai === 'mot') {
         const dx = p[0] - cu.bd[0], dy = p[1] - cu.bd[1];
         if (Math.hypot(dx, dy) > 5) cu.daDi = true;
         if (!cu.daDi) return;
-        if (keo) {
+        if (cu.trung) {
           const q = sangAnh(p);
-          keo.diem[0] = kep(q[0] + keo.lech[0], 0, anh.naturalWidth);
-          keo.diem[1] = kep(q[1] + keo.lech[1], 0, anh.naturalHeight);
-        } else { view.ox = cu.ox + dx; view.oy = cu.oy + dy; }
+          keo = { diem: () => cu ? cu.trung.x.diem[cu.trung.i] : q };
+          keoGoc(cu.trung, trongAnh([q[0] + cu.lech[0], q[1] + cu.lech[1]]));
+          tinhLai(); capNhat();
+        } else { view.ox = cu.ox + dx; view.oy = cu.oy + dy; daPhong = true; }
         veLai();
       }
     });
@@ -424,8 +429,8 @@ const ManVeMai = (() => {
       if (!conTro.has(e.pointerId)) return;
       conTro.delete(e.pointerId);
       if (cu && cu.loai === 'mot' && !huy) {
-        if (keo && cu.daDi) { luuSau(); capNhatTongHop(); veBangNeuCanh(); }
-        else if (!cu.daDi) cham(cu.bd, cu.trung);
+        if (cu.trung && cu.daDi) { luuSau(); tinhLai(); veBang(); capNhat(); }
+        else if (!cu.daDi) cham(cu.bd);
       }
       keo = null;
       if (conTro.size === 0 || (cu && cu.loai === 'hai')) cu = null;
@@ -440,224 +445,188 @@ const ManVeMai = (() => {
     }, { passive: false });
   }
 
-  function cham(p, trung) {
-    if (dangThem && chon) {
-      // Đang chấm: mọi lần chạm (không kéo) đều là thêm góc mới, kể cả khi gần góc cũ.
-      const h = layHinh(chon);
-      if (h && h.diem.length < TOI_DA[chon.nhom]) {
-        const q = sangAnh(p);
-        h.diem.push([kep(q[0], 0, anh.naturalWidth), kep(q[1], 0, anh.naturalHeight)]);
-        if (h.diem.length >= TOI_DA[chon.nhom]) dangThem = false;
-        luuSau(); veBang(); veLai();
-        return;
-      }
+  function cham(p) {
+    const q = trongAnh(sangAnh(p));
+    if (cham4) {
+      const m = dangChon();
+      m.diem.push(q);
+      luuSau();
+      if (m.diem.length === 4 && !cham4.nhieuGoc) xongCham(); else veHet();
+      return;
     }
-    // Không thêm điểm → chọn hình tại chỗ chạm.
-    const moi = trung ? { nhom: trung.nhom, id: trung.id } : timHinh(p);
-    if (congCu === 'ti-le') return;
-    chon = moi; dangThem = false;
-    veBang(); veLai();
-  }
-
-  // Sau khi kéo điểm: chỉ cập nhật bảng (danh sách cạnh) nếu đang hiện
-  function veBangNeuCanh() { if (congCu !== 'ti-le') veBang(); else capNhatTiLe(); }
-
-  // ---------- Bảng điều khiển dưới ảnh ----------
-  let oKetQuaTiLe = null;
-  function veBang() {
-    const thanh = TI.el('div', { class: 'phan-doan' }, ...CONG_CU.map(([ma, ten]) =>
-      TI.el('button', { type: 'button', class: ma === congCu ? 'dang-chon' : '', onclick: () => chonCongCu(ma) }, ten)));
-    let nd;
-    if (congCu === 'ti-le') nd = bangTiLe();
-    else if (congCu === 'kiem-tra') nd = bangKiemTra();
-    else nd = bangHinh(congCu === 'mai' ? 'mangMai' : 'vatCan');
-    vungTongHop = TI.el('div', { class: 'tong-hop' });
-    vungCongCu.replaceChildren(thanh);
-    vungBang.replaceChildren(nd, vungTongHop);
-    capNhatTongHop();
-    capNhatGoiY();
-  }
-
-  function bangTiLe() {
-    const M = m();
-    const radio = (gt, chu) => TI.el('label', { class: 'lua-chon' },
-      TI.el('input', { type: 'radio', name: 'che-do', value: gt, checked: M.cheDo === gt,
-        onchange: () => { M.cheDo = gt; luuSau(); chonCongCu('ti-le'); } }), chu);
-    const nd = [
-      radio('thang', 'Ảnh chụp thẳng xuống: kẻ 1 cạnh đã đo'),
-      radio('nan', 'Ảnh chụp chéo: chấm 4 góc 1 hình chữ nhật đã đo'),
-    ];
-    oKetQuaTiLe = TI.el('div', { class: 'ket-qua' });
-    if (M.cheDo === 'thang') {
-      nd.push(
-        TI.el('p', { class: 'mo nho' }, 'Kẻ một đường trùng với 1 cạnh mái đã đo bằng thước (chọn cạnh dài nhất), rồi nhập chiều dài thật. Nên đo thêm 1 cạnh khác ở mục "Đo kiểm tra".'),
-        TI.el('div', { class: 'mo nho' }, `Đã chấm ${M.tiLe.diem.length}/2 điểm`),
-        TI.el('label', { class: 'truong' }, TI.el('span', {}, 'Chiều dài thật của cạnh đã kẻ'),
-          TI.el('div', { class: 'co-don-vi' }, TI.oSo(M.tiLe.chieuDaiM, n => { M.tiLe.chieuDaiM = n; doiSo(); }), TI.el('i', {}, 'm'))));
-    } else {
-      nd.push(
-        TI.el('p', { class: 'mo nho' }, 'Chấm lần lượt 4 góc của một hình chữ nhật đã đo thật (ví dụ mái bê tông), đi vòng theo một chiều. Cạnh A = góc 1→2, cạnh B = góc 2→3.'),
-        TI.el('p', { class: 'the canh-bao nho' }, 'Chỉ đo đúng cho phần nằm cùng độ cao với hình chữ nhật này. Phần cao hơn hoặc thấp hơn (mái tôn thấp hơn, đỉnh bồn nước…) sẽ bị lệch.'),
-        TI.el('div', { class: 'mo nho' }, `Đã chấm ${M.nan.diem.length}/4 góc`),
-        TI.el('div', { class: 'luoi-o' },
-          TI.el('label', { class: 'truong' }, TI.el('span', {}, 'Cạnh A (góc 1→2)'),
-            TI.el('div', { class: 'co-don-vi' }, TI.oSo(M.nan.canhA, n => { M.nan.canhA = n; doiSo(); }), TI.el('i', {}, 'm'))),
-          TI.el('label', { class: 'truong' }, TI.el('span', {}, 'Cạnh B (góc 2→3)'),
-            TI.el('div', { class: 'co-don-vi' }, TI.oSo(M.nan.canhB, n => { M.nan.canhB = n; doiSo(); }), TI.el('i', {}, 'm')))));
+    if (datVC) {
+      if (datVC.loai === 'anten') themVatCan(q);
+      else if (!datVC.goc1) datVC.goc1 = q;
+      else if (!themVatCan(datVC.goc1, q)) datVC.goc1 = null;
+      luuSau(); veHet();
+      return;
     }
-    nd.push(oKetQuaTiLe, TI.el('div', { class: 'hang' },
-      TI.el('button', { type: 'button', class: 'nut nho', onclick: () => {
-        const h = layHinh(chon); h.diem = []; dangThem = true; luuSau(); veBang(); veLai();
-      } }, M.cheDo === 'thang' ? 'Kẻ lại' : 'Chấm lại')));
-    capNhatTiLe();
-    return TI.el('div', {}, ...nd);
+    const ds = dsCua();
+    const trung = [...ds].reverse().find(x => x.diem.length >= 3 && HH.namTrong(q, x.diem));
+    if (trung && trung.id !== chonId) { chonId = trung.id; veHet(); }
   }
 
-  function capNhatTiLe() {
-    if (!oKetQuaTiLe) return;
-    const M = m(), f = boDoi();
-    if (!f) { oKetQuaTiLe.textContent = 'Chưa đủ điểm hoặc chưa nhập chiều dài → chưa đổi ra mét được.'; return; }
-    if (M.cheDo === 'thang') {
-      const k = M.tiLe.chieuDaiM / HH.kc(...M.tiLe.diem);
-      oKetQuaTiLe.textContent = `Tỉ lệ: 1 điểm ảnh = ${TI.soVN(k * 100, 2)} cm`;
-    } else {
-      const d = M.nan.diem;
-      oKetQuaTiLe.textContent = `Đã nắn ảnh. Kiểm tra: cạnh 3→4 = ${TI.soVN(doDai(f, d[2], d[3]), 2)} m, cạnh 4→1 = ${TI.soVN(doDai(f, d[3], d[0]), 2)} m (phải bằng A và B).`;
+  // ---------- Dòng gợi ý và nút nổi trên ảnh ----------
+  function goiY() {
+    if (!anh) return 'Tải ảnh mái chụp từ drone để bắt đầu.';
+    if (cham4) {
+      const n = dangChon().diem.length;
+      return cham4.nhieuGoc ? `Chạm lần lượt các góc, đi vòng quanh mái (đã có ${n}). Đủ góc thì bấm Xong.` : `Chạm 4 góc của mái (${n}/4)`;
     }
-  }
-
-  function doiSo() { luuSau(); capNhatTiLe(); capNhatTongHop(); veLai(); }
-
-  function bangHinh(nhom) {
-    const laMai = nhom === 'mangMai';
-    const ds = m()[nhom], f = boDoi();
-    const tenHinh = x => laMai ? (x.ten || 'Mảng mái') : tenVatCan(x);
-    const mau = x => laMai ? (MAU[x.loai] || MAU['be-tong']) : MAU.vatCan;
-    const nd = [];
-    if (!f) nd.push(TI.el('p', { class: 'the canh-bao nho' }, 'Chưa đặt tỉ lệ ở mục "Tỉ lệ" nên chưa hiện được mét. Vẫn chấm được.'));
-    nd.push(TI.el('div', { class: 'danh-sach-hinh' }, ...ds.map((x, i) => TI.el('button', {
-      type: 'button', class: 'muc-hinh' + (laChon(nhom, x.id) ? ' dang-chon' : ''),
-      onclick: () => { chon = { nhom, id: x.id }; dangThem = false; veBang(); veLai(); },
-    }, laMai ? TI.el('i', { class: 'cham-mau', style: `background:${mau(x)}` }) : TI.el('span', { class: 'so-tron', 'aria-hidden': 'true' }, String(i + 1)), tenHinh(x),
-      TI.el('small', {}, f && x.diem.length >= 3 ? `${TI.soVN(dienTichM2(f, x.diem), 1)} m²` : `${x.diem.length} góc`)))));
-
-    nd.push(TI.el('button', { type: 'button', class: 'nut', onclick: () => {
-      const moi = laMai
-        ? { id: TI.taoId('mai'), ten: `Mảng ${ds.length + 1}`, loai: 'be-tong', doDocDo: 0, diem: [] }
-        : { id: TI.taoId('vc'), ten: '', loai: 'bon-nuoc', caoM: null, diem: [] };
-      ds.push(moi); chon = { nhom, id: moi.id }; dangThem = true;
-      luuSau(); veBang(); veLai();
-    } }, laMai ? '+ Thêm mảng mái' : '+ Thêm vật cản'));
-
-    const x = chon && chon.nhom === nhom ? layHinh(chon) : null;
-    if (x) {
-      const chiTiet = [
-        TI.el('label', { class: 'truong' }, TI.el('span', {}, laMai ? 'Tên mảng mái' : 'Tên (không bắt buộc)'),
-          TI.el('input', { type: 'text', value: x.ten || '', oninput: (e) => { x.ten = e.target.value; luuSau(); veLai(); } })),
-        TI.el('label', { class: 'truong' }, TI.el('span', {}, 'Loại'),
-          TI.el('select', { onchange: (e) => {
-            x.loai = e.target.value;
-            if (laMai && x.loai === 'ton' && x.doDocDo === 0) x.doDocDo = null; // mái tôn phải nhập độ dốc thật
-            luuSau(); veBang(); veLai();
-          } },
-            ...(laMai ? LOAI_MAI : LOAI_VAT_CAN).map(([ma, ten]) => TI.el('option', { value: ma, selected: x.loai === ma }, ten)))),
-        laMai
-          ? TI.el('label', { class: 'truong' }, TI.el('span', {}, 'Độ dốc mái (mái bằng nhập 0)'),
-            TI.el('div', { class: 'co-don-vi' }, TI.oSo(x.doDocDo, n => { x.doDocDo = n; luuSau(); capNhatTongHop(); }), TI.el('i', {}, '°')))
-          : TI.el('label', { class: 'truong' }, TI.el('span', {}, 'Chiều cao so với mặt mái'),
-            TI.el('div', { class: 'co-don-vi' }, TI.oSo(x.caoM, n => { x.caoM = n; luuSau(); capNhatTongHop(); }), TI.el('i', {}, 'm'))),
-        TI.el('div', { class: 'hang' },
-          TI.el('button', { type: 'button', class: 'nut nho' + (dangThem ? ' chinh' : ''), onclick: () => {
-            if (dangThem && x.diem.length > 0 && x.diem.length < 3) { alert('Cần ít nhất 3 góc.'); return; }
-            dangThem = !dangThem; veBang(); veLai();
-          } }, dangThem ? 'Xong' : 'Chấm thêm góc'),
-          TI.el('button', { type: 'button', class: 'nut nho', disabled: !x.diem.length, onclick: () => { x.diem.pop(); luuSau(); veBang(); veLai(); } }, 'Xóa góc cuối'),
-          TI.el('button', { type: 'button', class: 'nut nho nguy-hiem', onclick: () => {
-            if (!confirm(`Xóa "${tenHinh(x)}"?`)) return;
-            ds.splice(ds.indexOf(x), 1); chon = null; dangThem = false; luuSau(); veBang(); veLai();
-          } }, 'Xóa')),
-      ];
-      if (f && x.diem.length >= 2) {
-        const n = x.diem.length >= 3 ? x.diem.length : 1;
-        chiTiet.push(TI.el('div', { class: 'mo nho' }, 'Chiều dài các cạnh: ' + Array.from({ length: n }, (_, i) =>
-          `${i + 1}→${(i + 1) % x.diem.length + 1}: ${TI.soVN(doDai(f, x.diem[i], x.diem[(i + 1) % x.diem.length]), 2)} m`).join(' · ')));
-      }
-      nd.push(TI.el('div', { class: 'the chi-tiet-hinh' }, ...chiTiet));
+    const x = dangChon();
+    if (congCu === 'mai') {
+      if (!x) return 'Bấm "Thêm mảng mái" để vẽ.';
+      const t = sang(x);
+      return t.chu || t.canhBao[0] || `Đã xong ${tenMang(x)}. Kéo chấm tròn nếu cần chỉnh góc.`;
     }
-    return TI.el('div', {}, ...nd);
-  }
-
-  function bangKiemTra() {
-    const ds = m().kiemTra, f = boDoi();
-    const nd = [TI.el('p', { class: 'mo nho' },
-      `Kẻ thêm các cạnh đã đo thật bằng thước (khác cạnh dùng đặt tỉ lệ) để biết app đo đúng tới đâu. Lệch ${nguongLech === null ? CAN_DIEN : '≤ ' + TI.soVN(nguongLech) + '%'} là đạt.`)];
-    for (const [i, k] of ds.entries()) {
-      const dangChonK = laChon('kiemTra', k.id);
-      const ket = danhGiaKiemTra(f, k);
-      nd.push(TI.el('div', { class: 'the the-kiem-tra' + (dangChonK ? ' dang-chon' : '') },
-        TI.el('button', { type: 'button', class: 'nut-chon-kt', 'aria-pressed': String(dangChonK), onclick: () => {
-          chon = { nhom: 'kiemTra', id: k.id }; dangThem = k.diem.length < 2; veBang(); veLai();
-        } }, TI.el('b', {}, `Cạnh kiểm tra ${i + 1}`),
-          ket ? TI.el('span', { class: 'nhan ' + (ket.dat ? 'nhan-du' : 'nhan-thieu') }, ket.dat ? 'Đạt' : 'Chưa đạt') : TI.el('span', { class: 'mo nho' }, dangChonK ? 'Đang chọn' : 'Chọn để kẻ trên ảnh')),
-        TI.el('label', { class: 'truong' }, TI.el('span', {}, 'Chiều dài đo thật bằng thước'),
-          TI.el('div', { class: 'co-don-vi' }, TI.oSo(k.chieuDaiThatM, n => { k.chieuDaiThatM = n; luuSau(); veLai(); }), TI.el('i', {}, 'm'))),
-        TI.el('div', { class: 'mo nho' }, ket ? ket.chu : (k.diem.length < 2 ? `Chấm ${k.diem.length}/2 điểm trên ảnh` : 'Chưa đủ dữ liệu (tỉ lệ hoặc chiều dài thật)')),
-        dangChonK ? TI.el('div', { class: 'hang' },
-          TI.el('button', { type: 'button', class: 'nut nho', onclick: () => { k.diem = []; dangThem = true; luuSau(); veBang(); veLai(); } }, 'Kẻ lại'),
-          TI.el('button', { type: 'button', class: 'nut nho nguy-hiem', onclick: () => {
-            ds.splice(i, 1); chon = null; dangThem = false; luuSau(); veBang(); veLai();
-          } }, 'Xóa')) : null));
+    if (!coTiLe()) return 'Gõ số đo mái trước, rồi mới đánh dấu vật cản.';
+    if (datVC) {
+      const ten = tenLoai(LOAI_VAT_CAN, datVC.loai).toLowerCase();
+      if (datVC.loai === 'anten') return 'Chạm vào chân cột anten.';
+      return datVC.goc1 ? 'Chạm góc chéo đối diện.' : `Chạm 1 góc của ${datVC.loai === 'khac' ? 'vật cản' : ten}.`;
     }
-    nd.push(TI.el('button', { type: 'button', class: 'nut', onclick: () => {
-      const k = { id: TI.taoId('kt'), diem: [], chieuDaiThatM: null };
-      ds.push(k); chon = { nhom: 'kiemTra', id: k.id }; dangThem = true; luuSau(); veBang(); veLai();
-    } }, '+ Thêm cạnh kiểm tra'));
-    return TI.el('div', {}, ...nd);
+    if (x) return x.caoM > 0 ? 'Chọn loại bên dưới để thêm vật cản khác.' : `Gõ chiều cao ${tenVatCan(x).toLowerCase()}.`;
+    return M().vatCan.length ? 'Chọn loại để thêm, hoặc chạm vào vật cản để sửa.' : 'Trên mái có gì thì chọn loại đó. Không có thì bỏ qua.';
   }
-
-  function danhGiaKiemTra(f, k) {
-    if (!f || k.diem.length < 2 || !(k.chieuDaiThatM > 0)) return null;
-    const doDuoc = doDai(f, ...k.diem);
-    const lech = (doDuoc - k.chieuDaiThatM) / k.chieuDaiThatM * 100;
-    const dat = nguongLech !== null && Math.abs(lech) <= nguongLech;
-    return { doDuoc, lech, dat, chu: `Đo trên ảnh ${TI.soVN(doDuoc, 2)} m, thật ${TI.soVN(k.chieuDaiThatM, 2)} m → lệch ${lech > 0 ? '+' : ''}${TI.soVN(lech, 1)}%` };
-  }
-
-  // Bảng tổng hợp diện tích (luôn hiện dưới cùng).
-  function capNhatTongHop() {
-    if (!vungTongHop) return;
-    const M = m(), f = boDoi();
-    if (!M.mangMai.length && !M.vatCan.length) { vungTongHop.replaceChildren(); return; }
-    if (!f) { vungTongHop.replaceChildren(TI.el('h4', {}, 'Tổng hợp'), TI.el('p', { class: 'mo nho' }, 'Đặt tỉ lệ xong sẽ hiện diện tích.')); return; }
-    const dong = [];
-    let tongMB = 0, tongThat = 0;
-    for (const x of M.mangMai.filter(x => x.diem.length >= 3)) {
-      const P = x.diem.map(f), mb = HH.dienTich(P);
-      const doc = typeof x.doDocDo === 'number' ? x.doDocDo : 0;
-      const that = mb / Math.cos(doc * Math.PI / 180);
-      const vc = M.vatCan.filter(v => v.diem.length >= 3 && HH.namTrong(HH.trongTam(v.diem.map(f)), P))
-        .reduce((s, v) => s + dienTichM2(f, v.diem), 0);
-      tongMB += mb; tongThat += that;
-      dong.push(TI.el('tr', {}, TI.el('td', {}, x.ten || 'Mảng mái', TI.el('br'), TI.el('small', { class: 'mo' }, tenLoai(LOAI_MAI, x.loai) + (doc ? `, dốc ${TI.soVN(doc)}°` : ''))),
-        TI.el('td', {}, TI.soVN(mb, 1)), TI.el('td', {}, TI.soVN(that, 1)), TI.el('td', {}, TI.soVN(mb - vc, 1))));
+  function veNutNoi() {
+    const nut = (icon, chu, viec, lop = '') => TI.el('button', { type: 'button', class: lop, onclick: viec }, ...(icon ? Icon.chu(icon, chu) : [chu]));
+    const ds = [], lui = (viec) => ds.push(nut('arrow-back-up', 'Lùi', viec));
+    if (cham4) {
+      const m = dangChon(), n = m.diem.length;
+      if (cham4.nhieuGoc && n >= 3) ds.push(nut('check', 'Xong', xongCham, 'chinh'));
+      if (n) lui(() => { m.diem.pop(); luuSau(); veHet(); });
+      if (!cham4.nhieuGoc) ds.push(nut('', 'Mái không phải 4 góc', () => { cham4.nhieuGoc = true; veHet(); }));
+      if (M().mangMai.length > 1) ds.push(nut('x', 'Thôi', () => { boCham(); luuSau(); nhinVua(); veHet(); }));
+    } else if (congCu === 'vat-can' && coTiLe() && anh) {
+      if (datVC) ds.push(nut('x', 'Thôi', () => { datVC = null; veHet(); }));
+      else ds.push(...LOAI_VAT_CAN.map(([ma, ten]) => nut('plus', ten, () => { datVC = { loai: ma, goc1: null }; chonId = null; veHet(); })));
     }
-    const bangVC = M.vatCan.filter(v => v.diem.length >= 3).map(v => {
-      const P = v.diem.map(f);
-      return TI.el('li', {}, `${tenVatCan(v)}: ${TI.soVN(HH.dienTich(P), 2)} m²`,
-        v.caoM > 0 ? `, cao ${TI.soVN(v.caoM, 2)} m` : TI.el('span', { class: 'can-dien' }, ', chưa nhập chiều cao'));
+    nutNoi.replaceChildren(...ds);
+    nutNoi.classList.toggle('cuon', congCu === 'vat-can' && !datVC);
+  }
+
+  // ---------- Bảng bên phải / bên dưới ----------
+  function veHet() { tinhLai(); dungO(); veNutNoi(); veBang(); capNhat(); veLai(); }
+
+  // Cập nhật chữ và số mà không dựng lại ô đang gõ.
+  function capNhat() {
+    for (const x of dsO) { x.capNhat(x.o); x.vo.classList.toggle('can', x.can()); }
+    oGoiY.textContent = goiY();
+    if (oTrangThai) oTrangThai.replaceChildren(...trangThai());
+    vungBang.querySelectorAll('[data-dt]').forEach(o => {
+      const m = M().mangMai.find(x => x.id === o.dataset.dt), dt = m && dienTichThat(m);
+      o.textContent = dt ? `${TI.soVN(dt, 1)} m²` : 'Chưa đo';
     });
-    vungTongHop.replaceChildren(
-      TI.el('h4', {}, 'Tổng hợp diện tích (m²)'),
-      TI.el('table', { class: 'bang-so' },
-        TI.el('thead', {}, TI.el('tr', {}, TI.el('th', {}, 'Mảng'), TI.el('th', {}, 'Mặt bằng'), TI.el('th', {}, 'Thật (theo dốc)'), TI.el('th', {}, 'Trừ vật cản'))),
-        TI.el('tbody', {}, ...dong),
-        TI.el('tfoot', {}, TI.el('tr', {}, TI.el('td', {}, 'Tổng'), TI.el('td', {}, TI.soVN(tongMB, 1)), TI.el('td', {}, TI.soVN(tongThat, 1)), TI.el('td', {})))),
-      TI.el('p', { class: 'mo nho' }, '"Mặt bằng" là diện tích nhìn từ trên xuống. "Trừ vật cản" là ước tính: trừ trọn diện tích các vật cản nằm trong mảng.'),
-      bangVC.length ? TI.el('div', {}, TI.el('b', { class: 'nho' }, 'Vật cản'), TI.el('ul', { class: 'nho ds-vat-can' }, ...bangVC)) : null);
+    vungBang.querySelectorAll('[data-cao]').forEach(o => {
+      const v = M().vatCan.find(x => x.id === o.dataset.cao), co = v && v.caoM > 0;
+      o.textContent = co ? `cao ${TI.soVN(v.caoM, 2)} m` : 'Chưa đo cao'; o.classList.toggle('thieu-do', !co);
+    });
+    veLai();
+  }
+
+  function trangThai() {
+    const x = dangChon();
+    if (congCu !== 'mai' || !x || cham4) return [];
+    const t = sang(x), dt = dienTichThat(x);
+    const loi = t.ma === 'goc-lech' || t.ma === 'khong-khop';
+    const nhac = [dt || loi ? t.chu : '', ...t.canhBao].filter(Boolean);   // chưa đo thì dòng gợi ý trên ảnh đã nói rồi
+    const vc = dt ? M().vatCan.filter(v => v.diem.length >= 3 && HH.namTrong(HH.trongTam(v.diem), x.diem))
+      .reduce((s, v) => s + HH.dienTich(v.diem.map(kq.f.mang(x))), 0) / TiLeMai.cosDoc(x) : 0;
+    return [
+      dt ? TI.el('div', { class: 'so-lon' }, TI.el('b', {}, TI.soVN(dt, 1)), ' m²',
+        vc > 0.05 ? TI.el('small', {}, `Trừ vật cản còn ${TI.soVN(dt - vc, 1)} m²`) : null) : null,
+      nhac.length ? TI.el('p', { class: 'nhac-mai' + (loi ? ' loi' : '') }, Icon(loi ? 'alert-circle' : 'alert-triangle', { co: 18 }), TI.el('span', {}, nhac.join(' ')))
+        : t.khop ? TI.el('p', { class: 'nhac-mai dat' }, Icon('circle-check', { co: 18 }), TI.el('span', {}, t.khop))
+          : dt ? TI.el('p', { class: 'mo nho' }, 'Muốn chắc hơn thì gõ thêm số đo cạnh đối diện, app sẽ tự so (không bắt buộc).') : null,
+      kq.cachCu ? TI.el('p', { class: 'mo nho' }, 'Đang dùng tỉ lệ đặt từ trước. Gõ số đo lên cạnh mái để thay.') : null,
+    ].filter(Boolean);
+  }
+
+  function veBang() {
+    vungCongCu.replaceChildren(TI.el('div', { class: 'phan-doan' }, ...CONG_CU.map(([ma, ten]) =>
+      TI.el('button', { type: 'button', class: ma === congCu ? 'dang-chon' : '', 'aria-pressed': String(ma === congCu), onclick: () => chonCongCu(ma) },
+        ten + (ma === 'vat-can' && M().vatCan.length ? ` (${M().vatCan.length})` : '')))));
+    vungBang.replaceChildren(...(congCu === 'mai' ? bangMai() : bangVatCan()));
+  }
+
+  const truong = (nhan, o, dv, ghiChu) => TI.el('label', { class: 'truong' }, TI.el('span', {}, nhan),
+    dv ? TI.el('div', { class: 'co-don-vi' }, o, TI.el('i', {}, dv)) : o, ghiChu ? TI.el('small', { class: 'mo' }, ghiChu) : null);
+  const phanDoan = (nhan, ds, gt, khiDoi) => TI.el('div', { class: 'truong' }, TI.el('span', {}, nhan),
+    TI.el('div', { class: 'phan-doan', role: 'group', 'aria-label': nhan }, ...ds.map(([ma, ten]) =>
+      TI.el('button', { type: 'button', class: ma === gt ? 'dang-chon' : '', 'aria-pressed': String(ma === gt), onclick: () => khiDoi(ma) }, ten))));
+  const oChu = (x) => TI.el('input', { type: 'text', value: x.ten || '', oninput: (e) => { x.ten = e.target.value; luuSau(); veLai(); } });
+
+  function bangMai() {
+    const ds = M().mangMai, x = cham4 ? null : dangChon(), nd = [];
+    oTrangThai = TI.el('div', { class: 'trang-thai-mai' });
+    if (cham4) {
+      nd.push(TI.el('ol', { class: 'cac-buoc-ve' },
+        TI.el('li', {}, TI.el('b', {}, 'Chạm 4 góc mái'), ' trên ảnh, góc nào trước cũng được.'),
+        TI.el('li', {}, TI.el('b', {}, 'Gõ số đo 2 cạnh kề nhau'), ' ngay trên ảnh, đo bằng thước.')),
+        TI.el('p', { class: 'mo nho' }, 'Phóng to bằng 2 ngón hoặc con lăn chuột rồi hãy chấm, số đo sẽ chính xác hơn.'));
+      return nd;
+    }
+    if (ds.length > 1) nd.push(TI.el('div', { class: 'danh-sach-hinh' }, ...ds.map(m => TI.el('button', {
+      type: 'button', class: 'muc-hinh' + (m.id === chonId ? ' dang-chon' : ''), 'aria-pressed': String(m.id === chonId),
+      onclick: () => { chonId = m.id; daPhong = false; nhinVua(); veHet(); },
+    }, TI.el('i', { class: 'cham-mau', style: `background:${MAU[m.loai] || MAU['be-tong']}` }), tenMang(m), TI.el('small', { 'data-dt': m.id }, '')))));
+    if (x) nd.push(oTrangThai,
+      phanDoan('Loại mái', LOAI_MAI, x.loai, (ma) => {
+        x.loai = ma;
+        if (ma === 'ton' && x.doDocDo === 0) x.doDocDo = null;   // mái tôn phải nhập độ dốc thật
+        if (ma === 'be-tong') x.doDocDo = 0;
+        luuSau(); veHet();
+      }),
+      x.loai === 'ton' ? truong('Độ dốc mái', TI.oSo(x.doDocDo, n => { x.doDocDo = n; luuSau(); tinhLai(); capNhat(); },
+        { placeholder: 'Chưa đo', class: SO(x.doDocDo) ? '' : 'can-dien' }), '°', 'Đo bằng ứng dụng thước đo độ nghiêng trên điện thoại.') : null,
+      truong('Tên mảng mái', oChu(x)));
+    nd.push(TI.el('div', { class: 'hang' },
+      TI.el('button', { type: 'button', class: 'nut nho', disabled: !anh, onclick: () => { batDauCham(); daPhong = false; vuaKhung(); luuSau(); veHet(); } }, ...Icon.chu('plus', 'Thêm mảng mái')),
+      x ? TI.el('button', { type: 'button', class: 'nut nho', onclick: () => {
+        if (x.canh.some(Boolean) && !confirm(`Chấm lại "${tenMang(x)}" sẽ xóa các số đo trên cạnh. Chấm lại?`)) return;
+        batDauCham(x); vuaKhung(); luuSau(); veHet();
+      } }, ...Icon.chu('rotate', 'Chấm lại')) : null,
+      x ? TI.el('button', { type: 'button', class: 'nut nho nguy-hiem', onclick: () => {
+        if (!confirm(`Xóa "${tenMang(x)}"?`)) return;
+        ds.splice(ds.indexOf(x), 1); chonId = ds.length ? ds[0].id : null;
+        if (!ds.length) batDauCham();
+        daPhong = false; nhinVua(); luuSau(); veHet();
+      } }, ...Icon.chu('trash', 'Xóa')) : null));
+    return nd.filter(Boolean);
+  }
+
+  function bangVatCan() {
+    const ds = M().vatCan, x = dangChon(), nd = [];
+    oTrangThai = null;
+    if (!coTiLe()) return [TI.el('p', { class: 'mo' }, 'Cần số đo mái để biết vật cản to bao nhiêu.'),
+      TI.el('button', { type: 'button', class: 'nut', onclick: () => chonCongCu('mai') }, 'Về Mái nhà để gõ số đo')];
+    if (!ds.length) return [TI.el('p', { class: 'mo' }, 'Chưa có vật cản. Bấm loại vật cản trên ảnh, rồi chạm 2 góc đối diện của nó. Mái trống thì bỏ qua phần này.')];
+    nd.push(TI.el('div', { class: 'danh-sach-hinh' }, ...ds.map((v, i) => TI.el('button', {
+      type: 'button', class: 'muc-hinh' + (v.id === chonId ? ' dang-chon' : ''), 'aria-pressed': String(v.id === chonId),
+      onclick: () => { chonId = v.id; datVC = null; veHet(); },
+    }, TI.el('span', { class: 'so-tron', 'aria-hidden': 'true' }, String(i + 1)), tenVatCan(v),
+      TI.el('small', { 'data-cao': v.id }, '')))));
+    if (!x) return nd;
+    const co = x.hop && x.loai !== 'anten' ? coVatCan(x) : null;
+    const oCo = (nhan, i) => truong(nhan, TI.oSo(Math.round(co[i] * 100) / 100, () => {}, { onchange: (e) => {
+      const n = TI.docSo(e.target.value);
+      if (!(n > 0)) { e.target.value = TI.soVN(co[i], 2); return; }
+      datCoVatCan(x, i, n); luuSau(); veHet();
+    } }), 'm');
+    nd.push(
+      truong('Loại', TI.el('select', { onchange: (e) => { x.loai = e.target.value; luuSau(); veHet(); } },
+        ...LOAI_VAT_CAN.map(([ma, ten]) => TI.el('option', { value: ma, selected: x.loai === ma }, ten)))),
+      co ? TI.el('div', { class: 'luoi-o' }, oCo('Cạnh thứ nhất', 0), oCo('Cạnh thứ hai', 1)) : null,
+      truong('Tên (không bắt buộc)', oChu(x)),
+      TI.el('div', { class: 'hang' }, TI.el('button', { type: 'button', class: 'nut nho nguy-hiem', onclick: () => {
+        if (!confirm(`Xóa "${tenVatCan(x)}"?`)) return;
+        ds.splice(ds.indexOf(x), 1); chonId = null; luuSau(); veHet();
+      } }, ...Icon.chu('trash', 'Xóa vật cản'))));
+    return nd.filter(Boolean);
   }
 
   // Dùng cho kiểm thử: xem trạng thái khung vẽ.
-  function _trangThai() { return { view: { ...view }, kt: { ...kt }, congCu, chon, dangThem }; }
+  const _trangThai = () => ({ view: { ...view }, kt: { ...kt }, congCu, chonId, cham4, datVC, kq });
 
-  return { ve, boDoiCuaHoSo: (h) => { const cu = hs; hs = h; const f = boDoi(); hs = cu; return f; }, _trangThai };
+  return { ve, boDoiCuaHoSo: (h) => h.mai ? boDoi(h.mai).f : null, _trangThai };
 })();

@@ -62,7 +62,7 @@ const ManDung3D = (() => {
       return;
     }
     for (const m of dsMang) {
-      if (!m.xep) m.xep = XepPin.caiDatMacDinh(m, m.diem.map(f));
+      if (!m.xep) m.xep = XepPin.caiDatMacDinh(m, m.diem.map(f.mang(m)));
       if (!m.d3) m.d3 = { caoDoM: null, lanCanM: null };
     }
     if (!hs.dung3d) hs.dung3d = { caoNhaM: null };
@@ -245,7 +245,7 @@ const ManDung3D = (() => {
 
     // Vật cản
     for (const vc of hs.mai.vatCan.filter(x => x.diem.length >= 3)) {
-      const P = vc.diem.map(f), tam = HH.trongTam(P), nc = mangChua(tam), day = nc.hMai(tam);
+      const P = vc.diem.map(f.vatCan(vc)), tam = HH.trongTam(P), nc = mangChua(tam), day = nc.hMai(tam);
       if (!SO(vc.caoM)) canhBao.push(`Chiều cao "${vc.ten || 'vật cản'}" chưa nhập → tạm vẽ cao 0,4 m.`);
       const cao = SO(vc.caoM) && vc.caoM > 0 ? vc.caoM : 0.4;
       moHinh.add(dungVatCan(vc, P, tam, day, cao));
