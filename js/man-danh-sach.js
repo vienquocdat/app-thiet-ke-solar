@@ -155,7 +155,7 @@ const ManDanhSach = (() => {
 
   async function saoLuuTatCa() {
     const du = await HoSo.taoSaoLuu();
-    await TI.luuFile(`tdh-solar-sao-luu-${TI.homNay()}.json`, JSON.stringify(du));
+    await TI.luuFile(`hdt-solar-sao-luu-${TI.homNay()}.json`, JSON.stringify(du));
     TI.thongBao(`Đã xuất ${du.soHoSo} hồ sơ`);
   }
 

@@ -363,8 +363,7 @@ const ManBaoGia = (() => {
       const d = new Date(homNay); d.setDate(d.getDate() + dn.hieuLucBaoGiaNgay);
       return `${TI.soVN(dn.hieuLucBaoGiaNgay, 0)} ngày (đến ${TI.ngayVN(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)})`;
     })() : null;
-    // File logo gốc có khoảng trống phía dưới → dùng bản đã cắt.
-    const logo = coGT(dn.logo) && dn.logo !== 'anh/logo-tdh.png' ? dn.logo : 'anh/logo-tdh-bieu-tuong.png';
+    const logo = coGT(dn.logo) ? dn.logo : 'anh/logo-hdt.png';
     // Dòng liên hệ: MST luôn có mặt (thiếu thì đánh dấu), điện thoại / Zalo có thì in.
     // (tạo mới cho từng trang: một phần tử HTML chỉ nằm được ở một chỗ)
     const lienHe = () => [h('span', {}, 'MST: ', cd(dn.maSoThue)), coGT(dn.hotline) ? `ĐT: ${dn.hotline}` : null, coGT(dn.zalo) ? `Zalo: ${dn.zalo}` : null]

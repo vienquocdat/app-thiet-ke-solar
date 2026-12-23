@@ -8,7 +8,7 @@ const App = (() => {
 
   function datTieuDe(chu) {
     document.getElementById('tieu-de-trang').textContent = chu;
-    document.title = chu + ' – TDH Solar';
+    document.title = chu + ' – HDT SOLAR';
   }
 
   // Dòng chữ nhỏ dưới tiêu đề (trạng thái lưu của hồ sơ…). Gọi không tham số để xóa.

@@ -1,7 +1,7 @@
 /* Hệ thiết kế "Bản vẽ trên mái nắng" – giá trị chốt trong .interface-design/system.md.
    Điện thoại: một cột. Máy tính (≥ 1024 px): dùng hết chiều ngang, hồ sơ có cột bước bên trái. */
 :root {
-  /* Màu lấy từ logo TDH Solar */
+  /* Màu lấy từ logo HDT SOLAR */
   --khung: #0B2A4A;
   --khung-nhat: #1E4F86;
   --nang: #FFB020;

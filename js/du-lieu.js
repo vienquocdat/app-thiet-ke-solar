@@ -22,7 +22,11 @@ const DuLieu = (() => {
     if (kq.truong && banSua.truong) {
       for (const t of kq.truong) {
         const s = banSua.truong.find(x => x.ma === t.ma);
-        if (s) t.giaTri = s.giaTri;
+        if (!s) continue;
+        // Dùng thương hiệu mới cho hồ sơ cũ, giữ logo và tên tùy chỉnh.
+        if (t.ma === 'tenThuongHieu' && (!s.giaTri || s.giaTri === CAN_DIEN || /^tdh\s*solar$/i.test(s.giaTri.trim()))) continue;
+        if (t.ma === 'logo' && /^anh\/logo-tdh(-bieu-tuong)?\.png$/.test(s.giaTri)) continue;
+        t.giaTri = s.giaTri;
       }
     }
     if (kq.bang && banSua.bang && Array.isArray(banSua.bang.dong)) kq.bang.dong = banSua.bang.dong;

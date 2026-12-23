@@ -1,4 +1,4 @@
-# App thiết kế & báo giá điện mặt trời – TDH Solar
+# App thiết kế & báo giá điện mặt trời – HDT SOLAR
 
 Web app tĩnh (HTML/CSS/JS), chạy trên điện thoại và máy tính.
 
