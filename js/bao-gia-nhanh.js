@@ -749,7 +749,8 @@ function reading(id, fromKwh) {
   const cash = $(id), energy = $(id + "Kwh");
   const raw = (fromKwh ? energy : cash).value.trim();
   const clean = raw.replace(/\s/g, "");
-  const value = /^\d{1,3}(\.\d{3})+(,\d*)?$/.test(clean)
+  // While typing VND, a separator may temporarily have four digits after it.
+  const value = !fromKwh ? Number(clean.replaceAll(".", "")) : /^\d{1,3}(\.\d{3})+(,\d*)?$/.test(clean)
     ? Number(clean.replaceAll(".", "").replace(",", "."))
     : Number(clean.replace(",", "."));
   const valid = raw && /^[0-9.,]+$/.test(clean) && value > 0 &&
@@ -757,7 +758,15 @@ function reading(id, fromKwh) {
   const amount = valid ? (fromKwh ? TaiChinh.tienDien(value, tariff) : value) : 0;
   const kwh = fromKwh ? value : units(amount);
   const ok = amount > 0 && amount <= 1e10 && kwh > 0;
-  if (!fromKwh && valid) cash.value = num(value);
+  if (!fromKwh && ok) {
+    const right = cash.value.slice(cash.selectionStart).replace(/\D/g, "").length;
+    cash.value = num(value);
+    let pos = cash.value.length, remaining = right;
+    while (pos && remaining) {
+      if (cash.value[--pos] !== ".") remaining--;
+    }
+    cash.setSelectionRange(pos, pos);
+  }
   (fromKwh ? cash : energy).value = ok ? num(fromKwh ? Math.round(amount) : Math.round(kwh * 10) / 10) : "";
   readings[id] = ok ? {amount, kwh} : null;
 }
