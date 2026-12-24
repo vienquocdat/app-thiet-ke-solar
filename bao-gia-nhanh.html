@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>HDT SOLAR · Báo giá nhanh</title>
-  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=67" />
+  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=68" />
   <header>
     <a href="./" target="_top" id="home"
       ><img src="anh/logo-hdt.png" alt="HDT SOLAR"
@@ -39,6 +39,20 @@
         <a href="bao-gia-nhanh.html?demo=1" id="demo" target="_top">Dùng thử với giá minh họa</a>
       </div>
     <small>Đổi nguồn hoặc cập nhật giá sẽ xóa thông tin đang nhập và các phương án đang so sánh.</small>
+    <details id="pvSettings">
+      <summary>Giới hạn dàn pin theo biến tần</summary>
+      <form id="pvForm">
+        <label>Model theo pha đang chọn<select id="pvModel"></select></label>
+        <div class="pair">
+          <label>PV tối thiểu (kWp)<input required id="pvMin" type="number" min="0" step="any"></label>
+          <label>PV tối đa (kWp)<input required id="pvMax" type="number" min="0.001" step="any"></label>
+        </div>
+        <label>Tỷ lệ DC/AC khuyến nghị (%)<input required id="pvRatio" type="number" min="1" step="any"></label>
+        <small>Nhập theo tài liệu của model. Tỷ lệ dùng để ưu tiên khi bằng giá. Lưu trên trình duyệt này. Đặt lại để dùng dữ liệu chung từ THIET_BI nếu có (M–O lần lượt là PV_MIN_KWP, PV_MAX_KWP, DC_AC_PCT, nhập tỷ lệ dạng số như 110).</small>
+        <div class="row"><button>Lưu giới hạn</button><button type="button" id="pvClear">Đặt lại</button></div>
+        <p id="pvNote" role="status"></p>
+      </form>
+    </details>
   </dialog>
   <main hidden>
     <article>
@@ -101,6 +115,10 @@
                 placeholder="Nếu biết"
             /></label>
           </div>
+          <label>Khi mất điện<select id="backup">
+            <option value="0">Không cần dự phòng · Lưới bù tải khi có điện</option>
+            <option value="1">Dự phòng theo tải đồng thời</option>
+          </select></label>
           <label
             >Số tấm tối đa trên mái (nếu biết)<input
               type="number"
@@ -121,12 +139,12 @@
               trung bình, chưa xét bóng đổ, không bán điện dư.
             </p>
             <p>
-              Thử từng cấu hình có tỷ lệ kWp/kW từ 1 đến 1,3, tải đến 80% công
-              suất biến tần. Ưu tiên ít lưu trữ rồi ít tấm nhất đạt mục tiêu
-              năm. Nếu không đạt, chọn mức giảm cao nhất. Tối đa 2 bộ pin khi tự
-              chọn theo nhu cầu, hệ 3 pha chỉ ghép pin khi có dữ liệu tương
-              thích đã duyệt. Chưa xác nhận tải dự phòng hoặc tương thích thiết
-              bị.
+              Với tấm và tủ đã chọn, ưu tiên tổng giá thấp nhất đạt mục tiêu năm.
+              Nếu không đạt, chọn mức giảm cao nhất. Dùng giới hạn PV từng model
+              hoặc tạm tính 100–130% khi thiếu thông số. Chỉ khi cần dự phòng
+              mới yêu cầu pin và biến tần từ 125% tải. Thử đến 2 bộ pin khi
+              chưa có dữ liệu ghép bộ, tối đa 10 bộ theo bảng tương thích.
+              Cần xác minh chuỗi pin, khả năng xả và tải dự phòng trước khi chốt.
             </p>
           </details>
         </div>
@@ -329,9 +347,9 @@
     </div>
     <p id="feedback" role="status"></p>
   </dialog>
-  <script src="js/mau-hdt.js?v=66"></script>
-  <script src="js/tep-hdt.js?v=66"></script>
-  <script src="js/xuat-hdt.js?v=66"></script>
-  <script src="js/tai-chinh.js?v=66"></script>
-  <script src="js/bao-gia-nhanh.js?v=66"></script>
+  <script src="js/mau-hdt.js?v=68"></script>
+  <script src="js/tep-hdt.js?v=68"></script>
+  <script src="js/xuat-hdt.js?v=68"></script>
+  <script src="js/tai-chinh.js?v=68"></script>
+  <script src="js/bao-gia-nhanh.js?v=68"></script>
 </html>

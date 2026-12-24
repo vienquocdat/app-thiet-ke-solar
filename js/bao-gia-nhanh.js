@@ -1,3 +1,8 @@
+const $ = (id) => document.getElementById(id),
+  v = (id) => Number($(id).value),
+  num = (n) => n.toLocaleString("vi-VN", { maximumFractionDigits: 3 }),
+  money = (n) => num(n) + " đ",
+  custom = ["rack", "wire", "labor"];
 let tariff = window.hdtEVN,
   sun = window.hdtSun;
 const cloud = !!window.google?.script?.run;
@@ -113,7 +118,9 @@ function connect(data, label) {
       .filter((r) => r[0])
       .map((r) => [r[0], r[1]]),
   );
-  db = { map, groups, cabinets, pairs, services, codes, org };
+  const hasPV = ["PV_MIN_KWP", "PV_MAX_KWP", "DC_AC_PCT"].every(
+    (key, i) => data.THIET_BI[0][12 + i] === key);
+  db = { map, groups, cabinets, pairs, services, codes, org, hasPV };
   const choices = (type, col) =>
     codes
       .filter((d) => d[1] === type && positive(d[col]))
@@ -189,7 +196,7 @@ function pairOK(inv, bat, n) {
     (r) => r[0] === inv.dataset.key && r[1] === bat.dataset.key,
   );
   if (db.map.get(inv.dataset.key)?.d[5] !== "Hybrid") return false;
-  if (!matches.length) return true;
+  if (!matches.length) return phase !== 3;
   const match = single(matches);
   return (
     match?.[6] === "Tương thích" &&
@@ -201,9 +208,58 @@ function pairOK(inv, bat, n) {
     db.map.get(inv.dataset.key)?.d[5] === "Hybrid"
   );
 }
-function realLines(q, kw, issues) {
+function pvKey(inv) {
+  return "hdt-pv-v1:" + JSON.stringify([inv.dataset.key || "demo", inv.text, inv.dataset.kw]);
+}
+function pvRange(inv) {
+  const power = +inv.dataset.kw;
+  try {
+    const r = JSON.parse(localStorage.getItem(pvKey(inv)));
+    if (r && r.min >= 0 && r.max > 0 && r.max >= r.min && r.ratio > 0) return r;
+  } catch {}
+  const row = db?.hasPV && db.map.get(inv.dataset.key)?.d;
+  if (row && row.slice(12, 15).some(x => x != null && x !== "")) {
+    const [min, max, ratio] = row.slice(12, 15);
+    if (Number.isFinite(min) && min >= 0 && positive(max) && positive(ratio) &&
+        !outside(power * ratio / 100, {min, max})) return {min, max, ratio, shared:true};
+    return {min:0, max:0, ratio:100, invalid:true};
+  }
+  return {min: power, max: power * 1.3, ratio: 100, assumed: true};
+}
+function outside(kw, r) {
+  return kw < r.min - 1e-9 || kw > r.max + 1e-9;
+}
+function editRange() {
+  const inv = $("inv").options[$("pvModel").selectedIndex];
+  if (!inv) return;
+  const r = pvRange(inv);
+  $("pvMin").value = +r.min.toFixed(6);
+  $("pvMax").value = +r.max.toFixed(6);
+  $("pvRatio").value = r.ratio;
+  $("pvNote").textContent = r.invalid ? "Dữ liệu M–O chưa hợp lệ. Model đang bị loại khỏi đề xuất." :
+    r.shared ? "Đang dùng thông số từ bảng HDT." : r.assumed ? "Tạm tính 100–130% khi thiếu dữ liệu riêng." : "Đang dùng giới hạn riêng.";
+}
+$("pvModel").onchange = editRange;
+function saveRange(clear) {
+  const inv = $("inv").options[$("pvModel").selectedIndex];
+  if (!inv) return;
+  const r = {min:v("pvMin"), max:v("pvMax"), ratio:v("pvRatio")};
+  if (!clear && (r.min > r.max || outside(r.ratio * inv.dataset.kw / 100, r)))
+    return $("pvNote").textContent = "Kiểm tra khoảng PV và tỷ lệ khuyến nghị trong khoảng đó.";
+  try {
+    if (clear) localStorage.removeItem(pvKey(inv));
+    else localStorage.setItem(pvKey(inv), JSON.stringify(r));
+  } catch {
+    return $("pvNote").textContent = "Trình duyệt không cho lưu. Chưa áp dụng thay đổi.";
+  }
+  editRange();
+  refresh();
+}
+$("pvForm").onsubmit = e => { e.preventDefault(); saveRange(false); };
+$("pvClear").onclick = () => saveRange(true);
+function realLines(q, kw, issues, inv, bat, count, preview) {
   const sell = (key, amount, cost, edit) => {
-    if (edit) $(edit).placeholder = "Chưa có giá";
+    if (!preview && edit) $(edit).placeholder = "Chưa có giá";
     if (edit && $(edit).value !== "") return v(edit);
     const rate = single(
       db.groups.filter((r) => r[0] === $("group").value && r[1] === key),
@@ -213,10 +269,10 @@ function realLines(q, kw, issues) {
       return null;
     }
     const value = Math.round(cost * amount * (1 + rate));
-    if (edit) $(edit).placeholder = num(value);
+    if (!preview && edit) $(edit).placeholder = num(value);
     return value;
   };
-  const item = (id, type, n) => sell(type, n, db.map.get(selected(id))?.cost);
+  const item = (id, type, n) => sell(type, n, db.map.get(id === "panel" ? selected(id) : (id === "inv" ? inv : bat).dataset.key)?.cost);
   const service = (code, n, key, edit) => {
     const r = single(db.services.filter((r) => r[0] === code));
     return sell(
@@ -226,9 +282,7 @@ function realLines(q, kw, issues) {
       edit,
     );
   };
-  const inv = $("inv").selectedOptions[0],
-    bat = $("bat").selectedOptions[0];
-  if (!pairOK(inv, bat, v("nb")))
+  if (!preview && !pairOK(inv, bat, count))
     issues.push("Kiểm tra tương thích, số bộ pin và phụ kiện bắt buộc");
   if (!$("km").value)
     issues.push("Nhập km một chiều, ghi 0 nếu không tính phí");
@@ -236,8 +290,8 @@ function realLines(q, kw, issues) {
     ["Tấm pin × " + q, item("panel", "Tấm pin", q)],
     ["Biến tần", item("inv", "Biến tần", 1)],
     [
-      "Lưu trữ × " + (v("bat") ? v("nb") : 0),
-      v("bat") ? item("bat", "Pin lưu trữ", v("nb")) : 0,
+      "Lưu trữ × " + (+bat.value ? count : 0),
+      +bat.value ? item("bat", "Pin lưu trữ", count) : 0,
     ],
     [
       "Tủ điện",
@@ -392,11 +446,6 @@ document.getElementById("excel").onchange = async (e) => {
   e.target.value = "";
 };
 
-const $ = (id) => document.getElementById(id),
-  v = (id) => Number($(id).value),
-  num = (n) => n.toLocaleString("vi-VN", { maximumFractionDigits: 3 }),
-  money = (n) => num(n) + " đ",
-  custom = ["rack", "wire", "labor"];
 let phase = 1,
   current,
   saved = [];
@@ -449,6 +498,31 @@ function setup(p) {
   refresh();
 }
 const nameOf = (id) => escapeText($(id).selectedOptions[0].text);
+function quoteLines(q, kw, inv, bat, count, issues, preview) {
+  const b = +bat.value * count, scale = v("group");
+  const cost = (x) => Math.round(x * 1000 * scale),
+    override = (id, x) => {
+      if (!preview) $(id).placeholder = num(cost(x));
+      return $(id).value === "" ? cost(x) : v(id);
+    };
+
+  return db
+    ? realLines(q, kw, issues, inv, bat, count, preview)
+    : [
+        ["Tấm pin × " + q, cost(q * (v("panel") === 625 ? 1520 : 1490))],
+        ["Biến tần", cost(+inv.value)],
+        [
+          "Lưu trữ" + (b ? " × " + count : ""),
+          cost(b ? count * (+bat.value === 16.07 ? 30000 : +bat.value === 10 ? 18555 : 28500) : 0),
+        ],
+        ["Tủ điện", cost(v("cab"))],
+        ["Khung giàn", v("roof") ? override("rack", kw * v("roof")) : 0],
+        ["Dây và phụ kiện", override("wire", kw * 410)],
+        ["Nhân công", override("labor", kw * 600)],
+        ["Vận chuyển · " + num(v("km")) + " km", cost(v("km") * 16)],
+        ["Chiết khấu", -v("disc")],
+      ];
+}
 function calc() {
   if (db && (!$("panel").options.length || !$("inv").options.length))
     return refresh();
@@ -458,12 +532,13 @@ function calc() {
     kw = (q * v("panel")) / 1000,
     k = +$("inv").selectedOptions[0].dataset.kw,
     b = v("bat") * v("nb"),
-    scale = v("group");
+    range = pvRange($("inv").selectedOptions[0]);
   $("kw").textContent = num(kw) + " kWp";
   $("bars").innerHTML = q <= 24 && q > 0 ? "<i></i>".repeat(Math.floor(q)) : "";
   $("warn").textContent =
     (!db && phase === 3 ? "Bản thử chưa ghép pin cho hệ 3 pha. " : "") +
-    (kw / k < 1 || kw / k > 1.3
+    (range.invalid ? "Kiểm tra thông số PV trong bảng HDT. " : range.assumed ? "Tạm tính DC/AC 100–130%, chưa có giới hạn riêng. " : "PV theo cài đặt " + num(range.min) + "–" + num(range.max) + " kWp. ") +
+    (outside(kw, range)
       ? "Kiểm tra lại tỷ lệ dàn pin và biến tần. "
       : "") +
     "Chưa kiểm tra chuỗi pin, tải và tương thích.";
@@ -485,28 +560,10 @@ function calc() {
       $("warn").textContent =
         "Dự toán sơ bộ · " + notes.join(" · ") + ". " + $("warn").textContent;
   }
-  const cost = (x) => Math.round(x * 1000 * scale),
-    override = (id, x) => {
-      $(id).placeholder = num(cost(x));
-      return $(id).value === "" ? cost(x) : v(id);
-    };
   const issues = [];
-  const lines = db
-    ? realLines(q, kw, issues)
-    : [
-        ["Tấm pin × " + q, cost(q * (v("panel") === 625 ? 1520 : 1490))],
-        ["Biến tần", cost(v("inv"))],
-        [
-          "Lưu trữ" + (b ? " × " + v("nb") : ""),
-          cost(b ? v("nb") * (v("bat") === 16.07 ? 30000 : v("bat") === 10 ? 18555 : 28500) : 0),
-        ],
-        ["Tủ điện", cost(v("cab"))],
-        ["Khung giàn", v("roof") ? override("rack", kw * v("roof")) : 0],
-        ["Dây và phụ kiện", override("wire", kw * 410)],
-        ["Nhân công", override("labor", kw * 600)],
-        ["Vận chuyển · " + num(v("km")) + " km", cost(v("km") * 16)],
-        ["Chiết khấu", -v("disc")],
-      ];
+  if (guided && v("backup") && (!b || k * 0.8 < v("peak"))) issues.push("Chưa đáp ứng tải dự phòng");
+  if (!range.assumed && outside(kw, range)) issues.push("Dàn pin ngoài giới hạn đã đặt cho model");
+  const lines = quoteLines(q, kw, $("inv").selectedOptions[0], $("bat").selectedOptions[0], v("nb"), issues, false);
   const forecast = estimate(kw, b);
   let sum = lines.reduce((s, r) => s + r[1], 0),
     valid =
@@ -645,7 +702,7 @@ document.onclick = (e) => {
 };
 $("reset").onclick = () => {
   [...custom, "disc"].forEach((id) => ($(id).value = ""));
-  calc();
+  refresh();
 };
 $("save").onclick = () => {
   if (
@@ -728,12 +785,13 @@ function refresh() {
     c > 0 &&
     h <= 1e10 &&
     c <= 1e10 &&
+    (!v("backup") || v("peak") > 0) &&
     $("peak").validity.valid &&
     $("limit").validity.valid
   )) {
     $("usage").textContent = "";
     reason =
-      "Nhập đủ hai hóa đơn bằng đồng, tải không âm và giới hạn mái từ 1 đến 200 tấm.";
+      "Nhập đủ hai hóa đơn bằng đồng, tải dương nếu cần dự phòng và giới hạn mái từ 1 đến 200 tấm nếu biết.";
     return calc();
   }
   const H = units(h),
@@ -763,23 +821,32 @@ function refresh() {
           " kWh</span></div>",
       )
       .join("") + "<small>Ban ngày / ban đêm, tính theo tháng 30 ngày.</small>";
+  const rates = new Map();
   const list = [],
     target = v("goal") / 100;
   for (const inv of $("inv").options) {
     const power = Number(inv.dataset.kw);
-    if (power * 0.8 < v("peak")) continue;
+    const range = pvRange(inv);
+    if (v("backup") && power * 0.8 < v("peak")) continue;
     for (let n = 1; n <= (v("limit") || 200); n++) {
       const kw = (n * v("panel")) / 1000;
-      if (kw < power || kw > power * 1.3 + 1e-9) continue;
+      if (outside(kw, range)) continue;
       for (const bat of $("bat").options) {
         const cap = +bat.value;
+        if (v("backup") && !cap) continue;
         if (!db && cap && phase === 3) continue;
-        for (let count = 1; count <= (cap ? 2 : 1); count++) {
+        const pair = db && cap && single(db.pairs.filter(r => r[0] === inv.dataset.key && r[1] === bat.dataset.key));
+        const maxCount = cap ? Math.min(10, pair?.[3] || 2) : 1;
+        for (let count = 1; count <= maxCount; count++) {
           if (db && !pairOK(inv, bat, count)) continue;
-          const storage = cap * count,
-            rate = model(kw, storage).rate;
+          const storage = cap * count, key = n + "/" + storage;
+          if (!rates.has(key)) rates.set(key, model(kw, storage).rate);
+          const rate = rates.get(key);
+          const lines = quoteLines(n, kw, inv, bat, count, [], true);
+          const total = lines.reduce((sum, [, value]) => sum + value, 0);
+          const price = lines.every(([, x]) => Number.isFinite(x)) && total >= 0 ? total : Infinity;
           list.push({
-            n,
+            n, price, assumed:range.assumed, distance: Math.abs(kw / power * 100 - range.ratio),
             rate,
             storage,
             count,
@@ -796,6 +863,8 @@ function refresh() {
     (a, b) =>
       Number(b.ok) - Number(a.ok) ||
       (!a.ok ? b.rate - a.rate : 0) ||
+      a.price - b.price ||
+      a.distance - b.distance ||
       a.storage - b.storage ||
       a.n - b.n ||
       a.power - b.power,
@@ -832,7 +901,7 @@ function estimate(kw, bat) {
     same =
       chosen.n === v("qty") &&
       chosen.inv === $("inv").value &&
-      chosen.storage === bat;
+      chosen.bat === $("bat").selectedIndex && chosen.storage === bat;
   const text =
     "Giảm " +
     pct(f.rate) +
@@ -847,7 +916,7 @@ function estimate(kw, bat) {
         : "Đạt mục tiêu " + v("goal") + "%.";
   const out =
     (v("limit") && v("qty") > v("limit")) ||
-    v("peak") > Number($("inv").selectedOptions[0].dataset.kw) * 0.8;
+    (v("backup") && (!bat || v("peak") > Number($("inv").selectedOptions[0].dataset.kw) * 0.8));
   $("needResult").innerHTML =
     "<small>" +
     (same ? "App đề xuất" : "Đã chỉnh tay") +
@@ -863,7 +932,10 @@ function estimate(kw, bat) {
     text +
     "</p><p>" +
     goal +
-    (out ? " Vượt giới hạn mái hoặc tải đã đặt." : "") +
+    (out ? " Kiểm tra giới hạn mái hoặc tải dự phòng." : "") +
+    (v("backup") ? " Cần kiểm tra công suất cổng dự phòng và dòng xả pin." : " Lưới bù tải thiếu khi có điện.") +
+    (same && chosen.assumed ? " PV tạm tính 100–130%." : "") +
+    (same && !Number.isFinite(chosen.price) ? " Thiếu đơn giá, chưa tối ưu được chi phí." : "") +
     "</p><small>Ước tính • Chưa xác minh kỹ thuật</small>" +
     (same ? "" : '<button id="restore">Dùng lại đề xuất</button>');
   if (!same) $("restore").onclick = refresh;
@@ -897,16 +969,23 @@ $("manual").onclick = () => mode(false);
 for (const id of ["summer", "winter"]) $(id).onfocus = () => $(id).select();
 document.oninput = (e) => {
   const x = e.target;
+  if (x.closest("#settings")) return;
   if (["summer", "winter"].includes(x.id)) {
     const digits = x.value.replace(/\D/g, "").slice(0, 11);
     x.value = digits ? num(+digits) : "";
   }
-  if (x.closest("#needs") || x.id === "panel") refresh();
+  if (x.closest("#needs") || ["panel", "group", "roof", "cab", ...custom, "disc"].includes(x.id)) refresh();
   else calc();
 };
 
 async function boot() {
-  $("settingsOpen").onclick = () => $("settings").showModal();
+  $("settingsOpen").onclick = () => {
+    $("pvSettings").hidden = document.querySelector("main").hidden || !$("inv").options.length;
+    $("pvModel").replaceChildren(...Array.from($("inv").options, o => new Option(o.text, o.value)));
+    $("pvModel").selectedIndex = $("inv").selectedIndex;
+    editRange();
+    $("settings").showModal();
+  };
   $("settingsClose").onclick = () => $("settings").close();
   if (!cloud && location.hostname === "vienquocdat.github.io" &&
       new URLSearchParams(location.search).get("demo") !== "1") {

@@ -67,8 +67,8 @@ const ManTinhNhanh = (() => {
     const loai = coPin ? 'Hybrid' : 'Hòa lưới';
     if (!SO(nc.dcAcMax) || nc.dcAcMax <= 0 || !nc.coBienTan.length) return { loai, thieu: true };
     const theoTam = kWp / nc.dcAcMax;
-    const theoTai = coPin && SO(st.taiToi) && st.taiToi > theoTam;
-    const can = theoTai ? st.taiToi : theoTam;
+    const theoTai = coPin && SO(st.taiToi) && st.taiToi * 1.25 > theoTam;
+    const can = theoTai ? st.taiToi * 1.25 : theoTam;
     const kW = nc.coBienTan.find(c => c >= can - 1e-9) ?? null;
     return {
       loai, kW, can, theoTai, tiLe: kW ? kWp / kW : null, lonNhat: nc.coBienTan[nc.coBienTan.length - 1],
@@ -269,10 +269,10 @@ const ManTinhNhanh = (() => {
     const chonD = phanDoan('Chọn nhanh tỉ lệ dùng ban ngày', [[100, '100%'], [70, '70%'], [50, '50%']], st.d, (n) => datD(n), 'tn-chon-d');
     const datD = (n) => { st.d = n; nhanD.textContent = `${n}%`; keoD.value = n; chonD.datGT(n); capNhat(); };
     const chonPha = phanDoan('Điện nhà khách', [['1', '1 pha'], ['3', '3 pha']], st.soPha, (v) => { st.soPha = v; capNhat(); });
-    const oTai = TI.oSo(st.taiToi, (n) => { st.taiToi = n; capNhat(); }, { placeholder: 'Ví dụ 3', 'aria-label': 'Thiết bị bật cùng lúc buổi tối' });
-    vungTaiToi = truong(['Thiết bị bật cùng lúc buổi tối ', TI.el('span', { class: 'mo' }, '(không bắt buộc)')],
+    const oTai = TI.oSo(st.taiToi, (n) => { st.taiToi = n; capNhat(); }, { placeholder: 'Ví dụ 3', 'aria-label': 'Tải cần dự phòng khi mất điện' });
+    vungTaiToi = truong(['Tải cần dự phòng khi mất điện ', TI.el('span', { class: 'mo' }, '(không bắt buộc)')],
       TI.el('div', { class: 'tn-o-ngan' }, ONhap.hauTo(oTai, 'kW')),
-      TI.el('small', { class: 'ghi-chu' }, 'Ví dụ 2 điều hòa + bình nóng lạnh ≈ 5 kW. Dùng để chọn cỡ biến tần hybrid.'));
+      TI.el('small', { class: 'ghi-chu' }, 'Ví dụ 2 điều hòa + bình nóng lạnh ≈ 5 kW. Để trống nếu dùng lưới bù tải. Khi dự phòng, cộng 25% công suất.'));
 
     // 3. Mái nhà
     const oMai = TI.oSo(st.dienTich, (n) => { st.dienTich = n; keoMai.value = n ?? 0; capNhat(); }, { placeholder: 'Chưa đo', 'aria-label': 'Diện tích mái lắp được pin' });
@@ -459,12 +459,12 @@ const ManTinhNhanh = (() => {
     const dong = (ten, gt, phu) => [TI.el('dt', {}, ten), TI.el('dd', {}, TI.el('b', {}, gt), phu ? TI.el('span', {}, phu) : null)];
     const phuBT = bt.thieu ? 'Điền "Các cỡ biến tần" và "Tỉ lệ DC/AC cao nhất" trong Cài đặt'
       : !bt.kW ? `Cần khoảng ${TI.soVN(bt.can, 1)} kW: lớn hơn cỡ lớn nhất trong danh sách, xem lại khi báo giá`
-      : bt.theoTai ? `Theo tải buổi tối ${TI.soVN(st.taiToi)} kW (tấm pin chỉ cần ${TI.soVN(kq.kWp / nc.dcAcMax, 1)} kW)`
+      : bt.theoTai ? `Theo tải dự phòng ${TI.soVN(st.taiToi)} kW cộng 25% (tấm pin chỉ cần ${TI.soVN(kq.kWp / nc.dcAcMax, 1)} kW)`
       : `DC/AC ${TI.soVN(bt.tiLe, 2)} (tối đa ${TI.soVN(nc.dcAcMax)})`;
     const canhBao = [];
     if (kq.vuotMai) canhBao.push(`Công suất muốn lắp vượt diện tích mái (lắp được khoảng ${TI.soVN(kq.kWpMai, 1)} kWp).`);
     if (bt.vuot1Pha) canhBao.push(`Biến tần ${TI.soVN(bt.kW)} kW lớn hơn mức 1 pha hay dùng (${TI.soVN(nc.bt1Pha)} kW): kiểm tra nhà có cần kéo điện 3 pha không.`);
-    if (kq.pinKWh > 0 && !SO(st.taiToi)) canhBao.push('Chưa nhập thiết bị bật cùng lúc buổi tối: biến tần hybrid đang chọn theo tấm pin.');
+    if (kq.pinKWh > 0 && !SO(st.taiToi)) canhBao.push('Không yêu cầu dự phòng, lưới bù tải thiếu khi có điện.');
     const giaiThich = kq.dungPin && kq.mt !== 'max'
       ? `Theo mục tiêu giảm ~${pt(kq.mt)} tiền điện cả năm.`
       : kq.theoMuon ? `Theo công suất muốn lắp ${TI.soVN(st.kWpMuon, 2)} kWp (gợi ý theo hóa đơn ${TI.soVN(kq.kWpHD, 1)} kWp).`
@@ -495,7 +495,7 @@ const ManTinhNhanh = (() => {
         kq.coPin ? li(`Có pin: pin chỉ sạc từ điện dư ban ngày (hiệu suất sạc–xả ${TI.soVN(nc.hieuSuatPin)}%), mỗi đêm xả tối đa phần dung lượng được dùng và không quá điện dùng ban đêm.`) : null,
         p ? li(`Pin "Tối đa": cần ${TI.soVN(p.can, 1)} kWh = ${TI.soVN(kq.demNgay, 1)} kWh ban đêm${p.coDoD ? ` ÷ độ xả sâu ${TI.soVN(p.dod * 100)}%` : ' (chưa có độ xả sâu, coi như 100%)'}, ${p.buoc === 1 ? 'làm tròn lên số nguyên' : `làm tròn lên bội số ${TI.soVN(p.buoc)} kWh`}${p.min ? `, không nhỏ hơn ${TI.soVN(p.min)} kWh` : ''}.`) : null,
         kq.coPin ? li(`Mục tiêu tính trên tiền điện cả năm; tháng ít nắng giảm ít hơn. Khi dò, số tấm không vượt ${kq.nTran} tấm (theo mái và mức nhà dùng hết).`) : null,
-        li(`Biến tần: cỡ nhỏ nhất trong danh sách cỡ hay bán mà tỉ lệ DC/AC không quá ${SO(nc.dcAcMax) ? TI.soVN(nc.dcAcMax) : 'mức trong Cài đặt'}; có pin thì là hybrid và không nhỏ hơn thiết bị bật cùng lúc buổi tối.`),
+        li(`Biến tần: cỡ nhỏ nhất trong danh sách cỡ hay bán mà tỉ lệ DC/AC không quá ${SO(nc.dcAcMax) ? TI.soVN(nc.dcAcMax) : 'mức trong Cài đặt'}; có pin thì là hybrid và tính thêm 25% trên tải cần dự phòng khi mất điện.`),
         li('% điện dùng ban ngày là ước đoán và ảnh hưởng kết quả nhiều nhất: hỏi kỹ khách ban ngày nhà có người không.'),
         li('Màn này chỉ ước tính tiền điện giảm; chi phí, hoàn vốn và chọn mẫu thiết bị xem ở báo giá.')));
   }
@@ -529,7 +529,7 @@ const ManTinhNhanh = (() => {
     hs.ghiChu = `Tính nhanh: ${kq.theoMuon ? 'muốn lắp' : 'gợi ý'} ${TI.soVN(kq.kWp, 2)} kWp (${kq.soTam} tấm ${kq.tp.model}), mái hướng ${kq.tenHuong}`
       + `, biến tần ${tenBienTan(bt).toLowerCase()} ${st.soPha} pha`
       + (kq.pinKWh > 0 ? `, pin lưu trữ khoảng ${TI.soVN(kq.pinKWh)} kWh${kq.mt !== 'max' ? ` (mục tiêu giảm ~${pt(kq.mt)} tiền điện)` : ''}` : '')
-      + (SO(st.taiToi) ? `, thiết bị bật cùng lúc buổi tối khoảng ${TI.soVN(st.taiToi)} kW` : '')
+      + (SO(st.taiToi) ? `, tải cần dự phòng khi mất điện khoảng ${TI.soVN(st.taiToi)} kW` : '')
       + (SO(st.dienTich) ? `, mái lắp được khoảng ${TI.soVN(st.dienTich, 0)} m²` : '') + '.';
     await HoSo.luu(hs);
     TI.thongBao('Đã tạo hồ sơ mới từ số liệu tính nhanh');
