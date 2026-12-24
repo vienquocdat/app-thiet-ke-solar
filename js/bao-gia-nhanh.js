@@ -1,0 +1,851 @@
+let tariff = window.hdtEVN,
+  sun = window.hdtSun;
+const cloud = !!window.google?.script?.run;
+let db = null,
+  revision = 0;
+const escapeText = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+function start(label) {
+  revision++;
+  db = null;
+  current = null;
+  saved = [];
+  list();
+  document.querySelector("main").hidden = true;
+  document.querySelector("footer").hidden = true;
+  $("source").textContent = label;
+  $("status").textContent = "Đang kiểm tra bảng dữ liệu…";
+  return revision;
+}
+function populate(id, options) {
+  $(id).replaceChildren(
+    ...options.map(([label, value, key, kw]) => {
+      const opt = new Option(label, String(value));
+      opt.dataset.key = key;
+      if (kw) opt.dataset.kw = kw;
+      return opt;
+    }),
+  );
+}
+const selected = (id) => $(id).selectedOptions[0]?.dataset.key;
+const positive = (x) => Number.isFinite(x) && x > 0;
+const single = (rows) => (rows.length === 1 ? rows[0] : null);
+function connect(data, label) {
+  const read = (sheet, title) => {
+    if (data[sheet]?.[0]?.[0] !== title) throw Error("Kiểm tra trang " + sheet);
+    return data[sheet].slice(1).filter((r) => r[0]);
+  };
+  const devices = read("THIET_BI", "Mã dòng"),
+    source = read("NGUON", "Mã nguồn"),
+    price = read("GIA_NHAP", "Mã dòng");
+  const groups = read("CONG_GIA", "Nhóm khách"),
+    services = read("THI_CONG", "Mã");
+  const cabinets = read("TU_DIEN", "Mã tủ").filter(
+    (r) => r[5] === "Duyệt" && positive(r[3]),
+  );
+  const pairs = read("TUONG_THICH", "Mã biến tần");
+  const map = new Map();
+  const expiry = data.CAU_HINH?.find((r) => r[0] === "Thời hạn giá nhập")?.[1];
+  for (const d of devices) {
+    const p = single(price.filter((r) => r[0] === d[0] && r[6] === "Duyệt"));
+    const period = single(
+      source.filter((r) => r[0] === String(d[0]).split("-")[0]),
+    )?.[4];
+    if (!period || !positive(p?.[4]) || p[7] !== d[1] || d[9] !== "Đã xác minh")
+      continue;
+    if (expiry !== undefined && expiry !== "" && expiry !== null) {
+      const today = Math.floor((Date.now() + 7 * 3600000) / 86400000) + 25569;
+      if (
+        !positive(expiry) ||
+        !positive(period) ||
+        period > today ||
+        today - period >= expiry
+      )
+        continue;
+    }
+    if (map.has(d[0])) throw Error("Trùng mã thiết bị " + d[0]);
+    map.set(d[0], { d, cost: p[4] });
+  }
+  const codes = [...map.values()].map((x) => x.d);
+  const labels = [...new Set(groups.map((r) => r[0]))];
+  db = { map, groups, cabinets, pairs, services, codes };
+  const choices = (type, col) =>
+    codes
+      .filter((d) => d[1] === type && positive(d[col]))
+      .map((d) => [d[2] + " · " + d[3], d[col], d[0]]);
+  populate(
+    "group",
+    labels.map((t) => [t, t, t]),
+  );
+  populate("panel", choices("Tấm pin", 6));
+  populate("bat", [["Không lưu trữ", 0, ""], ...choices("Pin lưu trữ", 8)]);
+  $("panel").options.length && ($("panel").selectedIndex = 0);
+  $("status").textContent =
+    devices.length +
+    " thiết bị · " +
+    price.length +
+    " dòng giá · " +
+    map.size +
+    " thiết bị đủ điều kiện. " +
+    (map.size
+      ? ""
+      : "Cần xác nhận kỳ giá ở NGUON!E, chọn đúng một giá Duyệt ở GIA_NHAP!G và Đã xác minh ở THIET_BI!J. ") +
+    (cabinets.length ? "" : "Chưa có tủ được duyệt. ") +
+    (services.some((r) => !positive(r[3]))
+      ? "Kiểm tra đơn giá THI_CONG. "
+      : "") +
+    (groups.some((r) => !Number.isFinite(r[2])) ? "Điền tỷ lệ CONG_GIA." : "");
+  $("source").textContent = label;
+  $("stamp").textContent =
+    label + " · Đọc lúc " + new Date().toLocaleTimeString("vi-VN");
+  $("footnote").textContent = "Dự toán gồm VAT";
+  $("customer").textContent = "Dự toán • Cần kiểm tra thiết kế trước khi chốt.";
+  for (const id of [...custom, "disc", "km"]) $(id).value = "";
+  $("usage").textContent = "";
+  $("peak").value = "";
+  $("summer").value = "";
+  $("winter").value = "";
+  $("qty").value = "1";
+  $("nb").value = "1";
+  document.querySelector("main").hidden = false;
+  document.querySelector("footer").hidden = false;
+  setup(phase);
+}
+function setCatalog(p) {
+  populate(
+    "inv",
+    db.codes
+      .filter((d) => d[1] === "Biến tần" && +d[4] === p && positive(d[7]))
+      .map((d) => [
+        d[2] + " · " + d[3] + " · " + d[7] + " kW",
+        d[0],
+        d[0],
+        d[7],
+      ]),
+  );
+  populate(
+    "cab",
+    db.cabinets.filter((r) => +r[2] === p).map((r) => [r[1], r[0], r[0]]),
+  );
+  $("bat").disabled = false;
+  $("bat").value = "0";
+  refresh();
+}
+function pairOK(inv, bat, n) {
+  if (!bat.dataset.key) return true;
+  const match = single(
+    db.pairs.filter(
+      (r) => r[0] === inv.dataset.key && r[1] === bat.dataset.key,
+    ),
+  );
+  return (
+    match?.[6] === "Tương thích" &&
+    positive(match[2]) &&
+    positive(match[3]) &&
+    n >= match[2] &&
+    n <= match[3] &&
+    !match[4] &&
+    db.map.get(inv.dataset.key)?.d[5] === "Hybrid"
+  );
+}
+function realLines(q, kw, issues) {
+  const sell = (key, amount, cost, edit) => {
+    if (edit) $(edit).placeholder = "Chưa có giá";
+    if (edit && $(edit).value !== "") return v(edit);
+    const rate = single(
+      db.groups.filter((r) => r[0] === $("group").value && r[1] === key),
+    )?.[2];
+    if (!positive(cost) || !Number.isFinite(rate) || rate < 0) {
+      issues.push("Kiểm tra giá và tỷ lệ " + key);
+      return 0;
+    }
+    const value = Math.round(cost * amount * (1 + rate));
+    if (edit) $(edit).placeholder = num(value);
+    return value;
+  };
+  const item = (id, type, n) => sell(type, n, db.map.get(selected(id))?.cost);
+  const service = (code, n, key, edit) => {
+    const r = single(db.services.filter((r) => r[0] === code));
+    return sell(
+      key,
+      n,
+      r?.[2] === (code === "TC05" ? "km" : "kWp") ? r[3] : null,
+      edit,
+    );
+  };
+  const inv = $("inv").selectedOptions[0],
+    bat = $("bat").selectedOptions[0];
+  if (!pairOK(inv, bat, v("nb")))
+    issues.push("Kiểm tra tương thích, số bộ pin và phụ kiện bắt buộc");
+  if (!$("km").value)
+    issues.push("Nhập km một chiều, ghi 0 nếu không tính phí");
+  return [
+    ["Tấm pin × " + q, item("panel", "Tấm pin", q)],
+    ["Biến tần", item("inv", "Biến tần", 1)],
+    [
+      "Lưu trữ × " + (v("bat") ? v("nb") : 0),
+      v("bat") ? item("bat", "Pin lưu trữ", v("nb")) : 0,
+    ],
+    [
+      "Tủ điện",
+      sell(
+        "Tủ điện",
+        1,
+        single(db.cabinets.filter((r) => r[0] === selected("cab")))?.[3],
+      ),
+    ],
+    [
+      "Khung giàn",
+      v("roof")
+        ? service(v("roof") === 650 ? "TC01" : "TC02", kw, "Khung giàn", "rack")
+        : 0,
+    ],
+    ["Dây và phụ kiện", service("TC03", kw, "Dây và phụ kiện", "wire")],
+    ["Nhân công", service("TC04", kw, "Nhân công", "labor")],
+    [
+      "Vận chuyển · " + num(v("km")) + " km",
+      v("km") ? service("TC05", v("km"), "Vận chuyển") : 0,
+    ],
+    ["Chiết khấu", -v("disc")],
+  ];
+}
+function loadCloud() {
+  const version = start("Google Sheets");
+  google.script.run
+    .withSuccessHandler((data) => {
+      if (revision !== version) return;
+      try {
+        connect(data, "Google Sheets");
+      } catch (e) {
+        $("status").textContent = e.message;
+      }
+    })
+    .withFailureHandler(() => {
+      if (revision === version)
+        $("status").textContent =
+          "Không đọc được bảng. Kiểm tra mạng và tài khoản Google được chia sẻ file HDT.";
+    })
+    .docGia();
+}
+
+// Chỉ đọc giá trị lưu sẵn trong XLSX của HDT. Không thực thi công thức hay liên kết.
+async function readExcel(file) {
+  if (file.size > 8 * 1024 * 1024) throw Error("File vượt quá 8 MB.");
+  const bytes = await file.arrayBuffer(),
+    view = new DataView(bytes);
+  const short = (i) => view.getUint16(i, true),
+    long = (i) => view.getUint32(i, true);
+  const text = (b) => new TextDecoder().decode(b),
+    index = new Map();
+  let end = bytes.byteLength - 22;
+  while (end >= 0 && long(end) !== 0x06054b50) end--;
+  if (end < 0) throw Error("Cần chọn file Excel .xlsx.");
+  for (let i = 0, p = long(end + 16); i < short(end + 10); i++) {
+    if (long(p) !== 0x02014b50) throw Error("File Excel không hợp lệ.");
+    index.set(text(bytes.slice(p + 46, p + 46 + short(p + 28))), p);
+    p += 46 + short(p + 28) + short(p + 30) + short(p + 32);
+  }
+  let remaining = 24000000;
+  async function xml(name) {
+    const p = index.get(name),
+      off = long(p + 42),
+      a = off + 30 + short(off + 26) + short(off + 28);
+    let stream = new Blob([bytes.slice(a, a + long(p + 20))]).stream();
+    if (short(p + 10) === 8)
+      stream = stream.pipeThrough(new DecompressionStream("deflate-raw"));
+    const reader = stream.getReader(),
+      chunks = [];
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      remaining -= value.length;
+      if (remaining < 0) {
+        await reader.cancel();
+        throw Error("Bảng quá lớn.");
+      }
+      chunks.push(value);
+    }
+    return new DOMParser().parseFromString(
+      await new Blob(chunks).text(),
+      "application/xml",
+    );
+  }
+  const book = await xml("xl/workbook.xml"),
+    rels = await xml("xl/_rels/workbook.xml.rels");
+  const strings = index.has("xl/sharedStrings.xml")
+    ? [
+        ...(await xml("xl/sharedStrings.xml")).getElementsByTagNameNS(
+          "*",
+          "si",
+        ),
+      ].map((e) => e.textContent)
+    : [];
+  const result = {};
+  for (const s of book.getElementsByTagNameNS("*", "sheet")) {
+    const name = s.getAttribute("name");
+    if (
+      ![
+        "THIET_BI",
+        "GIA_NHAP",
+        "CONG_GIA",
+        "NGUON",
+        "TU_DIEN",
+        "THI_CONG",
+        "TUONG_THICH",
+        "CAU_HINH",
+      ].includes(name)
+    )
+      continue;
+    const rel = [...rels.getElementsByTagNameNS("*", "Relationship")].find(
+      (e) =>
+        e.getAttribute("Id") ===
+        s.getAttributeNS(
+          "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+          "id",
+        ),
+    );
+    const sheet = await xml(
+      "xl/" + rel.getAttribute("Target").replace(/^\/?xl\//, ""),
+    );
+    result[name] = [...sheet.getElementsByTagNameNS("*", "row")].map((row) => {
+      const cells = [];
+      for (const c of row.getElementsByTagNameNS("*", "c")) {
+        const t = c.getAttribute("t"),
+          raw = c.getElementsByTagNameNS("*", "v")[0]?.textContent;
+        cells[c.getAttribute("r").charCodeAt(0) - 65] =
+          t === "s"
+            ? strings[raw]
+            : t === "inlineStr"
+              ? c.textContent
+              : raw && (t === "n" || !t)
+                ? Number(raw)
+                : raw;
+      }
+      return cells;
+    });
+  }
+  return result;
+}
+document.getElementById("excel").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const v = start("Excel nội bộ");
+  try {
+    const data = await readExcel(file);
+    if (revision === v) connect(data, "Excel nội bộ");
+  } catch (err) {
+    $("status").textContent = "Không đọc được file HDT v2. " + err.message;
+  }
+  e.target.value = "";
+};
+
+const $ = (id) => document.getElementById(id),
+  v = (id) => Number($(id).value),
+  num = (n) => n.toLocaleString("vi-VN", { maximumFractionDigits: 3 }),
+  money = (n) => num(n) + " đ",
+  custom = ["rack", "wire", "labor"];
+let phase = 1,
+  current,
+  saved = [];
+function setup(p) {
+  phase = p;
+  $("one").className = p === 1 ? "on" : "";
+  $("three").className = p === 3 ? "on" : "";
+  if (db) return setCatalog(p);
+  $("inv").innerHTML = (
+    p === 1
+      ? [
+          [8, "GoodWe GW8000-ES-C10", 22000],
+          [6, "GoodWe GW6000-ES-C10", 18000],
+          [8, "Solis S6-EH1P8K-L-PLUS", 21000],
+          [10, "GoodWe GW10K-ES-C10", 27000],
+        ]
+      : [
+          [10, "GoodWe GW10K-ET-20", 33000],
+          [12, "Solis S6-EH3P12K02-NV-YD-L", 37000],
+        ]
+  )
+    .map(
+      ([k, n, c]) =>
+        '<option value="' +
+        c +
+        '" data-kw="' +
+        k +
+        '">' +
+        n +
+        " · " +
+        k +
+        " kW</option>",
+    )
+    .join("");
+  $("cab").innerHTML = [0, 1]
+    .map(
+      (i) =>
+        '<option value="' +
+        ((p === 1 ? 3400 : 4900) + i * 1200) +
+        '">Tủ ' +
+        p +
+        " pha · " +
+        (i ? "Mở rộng" : "Tiêu chuẩn") +
+        "</option>",
+    )
+    .join("");
+  if (p === 3) $("bat").value = "0";
+  $("bat").disabled = p === 3;
+  refresh();
+}
+const nameOf = (id) => escapeText($(id).selectedOptions[0].text);
+function calc() {
+  if (db && (!$("panel").options.length || !$("inv").options.length))
+    return refresh();
+  $("nb").disabled = !v("bat");
+  $("rack").disabled = !v("roof");
+  const q = v("qty"),
+    kw = (q * v("panel")) / 1000,
+    k = +$("inv").selectedOptions[0].dataset.kw,
+    b = v("bat") * v("nb"),
+    scale = v("group");
+  $("kw").textContent = num(kw) + " kWp";
+  $("bars").innerHTML = q <= 24 && q > 0 ? "<i></i>".repeat(Math.floor(q)) : "";
+  $("warn").textContent =
+    (!db && phase === 3 ? "Bản thử chưa ghép pin cho hệ 3 pha. " : "") +
+    (kw / k < 1 || kw / k > 1.3
+      ? "Kiểm tra lại tỷ lệ dàn pin và biến tần. "
+      : "") +
+    "Chưa kiểm tra chuỗi pin, tải và tương thích.";
+  const cost = (x) => Math.round(x * 1000 * scale),
+    override = (id, x) => {
+      $(id).placeholder = num(cost(x));
+      return $(id).value === "" ? cost(x) : v(id);
+    };
+  const issues = [];
+  const lines = db
+    ? realLines(q, kw, issues)
+    : [
+        ["Tấm pin × " + q, cost(q * (v("panel") === 625 ? 1520 : 1490))],
+        ["Biến tần", cost(v("inv"))],
+        [
+          "Lưu trữ" + (b ? " × " + v("nb") : ""),
+          cost(b ? v("nb") * (v("bat") === 16.07 ? 30000 : 28500) : 0),
+        ],
+        ["Tủ điện", cost(v("cab"))],
+        ["Khung giàn", v("roof") ? override("rack", kw * v("roof")) : 0],
+        ["Dây và phụ kiện", override("wire", kw * 410)],
+        ["Nhân công", override("labor", kw * 600)],
+        ["Vận chuyển · " + num(v("km")) + " km", cost(v("km") * 16)],
+        ["Chiết khấu", -v("disc")],
+      ];
+  const forecast = estimate(kw, b);
+  let sum = lines.reduce((s, r) => s + r[1], 0),
+    valid =
+      !issues.length &&
+      (!guided || !!forecast) &&
+      [...document.querySelectorAll("article input:not(#needs input)")].every(
+        (x) => x.disabled || x.validity.valid,
+      ) &&
+      ["qty", "km", "nb"].every((id) => $(id).disabled || $(id).value !== "") &&
+      sum >= 0 &&
+      Number.isSafeInteger(sum);
+  $("total").textContent = $("bottom").textContent = valid
+    ? money(sum)
+    : "Kiểm tra số liệu";
+  let desc =
+    phase +
+    " pha · " +
+    num(kw) +
+    " kWp · " +
+    k +
+    " kW · " +
+    (b ? num(b) + " kWh" : "Không lưu trữ");
+  $("summary").textContent = desc;
+  $("lines").innerHTML = valid
+    ? lines
+        .map(
+          ([t, x]) =>
+            '<div class="row"><span>' +
+            t +
+            "</span><b>" +
+            money(x) +
+            "</b></div>",
+        )
+        .join("")
+    : issues.length
+      ? issues.join(" • ")
+      : "Kiểm tra số lượng, quãng đường, giá bán và chiết khấu.";
+  current = valid
+    ? {
+        sum,
+        desc,
+        forecast,
+        parts: [
+          q + " × " + nameOf("panel"),
+          nameOf("inv"),
+          (b ? v("nb") + " × " : "") + nameOf("bat"),
+          nameOf("cab"),
+          nameOf("roof"),
+        ],
+      }
+    : null;
+  $("save").disabled = !valid;
+  $("show").disabled = !valid;
+  $("msg").textContent = "";
+}
+function list() {
+  $("saved").innerHTML =
+    saved
+      .map(
+        (a, i) =>
+          '<div class="row"><div><b>PA ' +
+          (i + 1) +
+          " · " +
+          money(a.sum) +
+          "</b><small>" +
+          a.desc +
+          (a.forecast ? " · " + a.forecast : "") +
+          '</small></div><button data-remove="' +
+          i +
+          '">Xóa</button></div>',
+      )
+      .join("") +
+    (saved.length
+      ? '<button class="primary" id="compare">So sánh đã lưu (' +
+        saved.length +
+        "/3)</button>"
+      : "");
+  if (saved.length) $("compare").onclick = () => display(saved);
+}
+function display(arr) {
+  $("cards").innerHTML = arr
+    .map(
+      (a, i) =>
+        "<section><h2>Phương án " +
+        (i + 1) +
+        " · " +
+        a.desc +
+        "</h2>" +
+        a.parts.join("<br>") +
+        (a.forecast ? "<p>" + a.forecast + "</p>" : "") +
+        "<p>Tổng đầu tư đã gồm VAT</p><strong>" +
+        money(a.sum) +
+        "</strong>" +
+        (i
+          ? "<p>So với PA 1 &nbsp; " +
+            (a.sum > arr[0].sum ? "+" : "") +
+            money(a.sum - arr[0].sum) +
+            "</p>"
+          : "") +
+        "</section>",
+    )
+    .join("");
+  $("dlg").showModal();
+}
+$("one").onclick = () => setup(1);
+$("three").onclick = () => setup(3);
+
+document.onclick = (e) => {
+  const t = e.target.dataset;
+  if (t.n) {
+    $("qty").value = Math.min(200, Math.max(1, v("qty") + Number(t.n)));
+    calc();
+  }
+  if (t.remove != null) {
+    saved.splice(+t.remove, 1);
+    list();
+  }
+};
+$("reset").onclick = () => {
+  [...custom, "disc"].forEach((id) => ($(id).value = ""));
+  calc();
+};
+$("save").onclick = () => {
+  if (
+    saved.length === 3 ||
+    saved.some((a) => JSON.stringify(a) === JSON.stringify(current))
+  ) {
+    $("msg").textContent = "Hãy đổi cấu hình hoặc xóa bớt phương án.";
+    return;
+  }
+  saved.push(current);
+  list();
+  $("msg").textContent = "Đã lưu trong phiên này. Đổi cấu hình để so sánh.";
+};
+$("show").onclick = () => display([current]);
+$("close").onclick = () => $("dlg").close();
+$("jump").onclick = () => $("result").scrollIntoView();
+let guided = true,
+  chosen = null,
+  demand = null,
+  reason = "";
+const pct = (x) => num(Math.round(x * 1000) / 10) + "%",
+  days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const bill = (id) => Number($(id).value.replaceAll(".", ""));
+function units(cash) {
+  let n = 0,
+    rest = cash / (1 + tariff.vat);
+  for (const t of tariff.bac) {
+    let delta = Math.min(t.den - n, rest / t.gia);
+    n += delta;
+    rest -= delta * t.gia;
+    if (rest <= 0) break;
+  }
+  return n;
+}
+function model(kw, bat) {
+  const { day, load, before } = demand;
+  const grid = TaiChinh.sanLuongThang(kw, sun, 0.8).map((prod, i) =>
+    TaiChinh.tienDien(
+      Math.max(
+        0,
+        load[i] -
+          TaiChinh.tuDung(prod, load[i], day, bat * 0.9 * 0.9, 0.9, days[i]),
+      ),
+      tariff,
+    ),
+  );
+  const after = grid.reduce((s, x) => s + x, 0);
+  return { grid, rate: 1 - after / before, saving: (before - after) / 12 };
+}
+function refresh() {
+  $("light").textContent = "Ban ngày " + v("day") + "%";
+  $("night").textContent = "Ban đêm " + (100 - v("day")) + "%";
+  if (db && (!$("panel").options.length || !$("inv").options.length)) {
+    $("lines").textContent = $("needResult").textContent =
+      "Cần tấm pin và biến tần đã duyệt đúng số pha. Kiểm tra nguồn, giá, công suất và trạng thái kỹ thuật.";
+    $("kw").textContent =
+      $("summary").textContent =
+      $("warn").textContent =
+      $("months").textContent =
+      $("bars").textContent =
+        "";
+    $("report").hidden = true;
+    $("total").textContent = $("bottom").textContent = "Chưa có giá";
+    $("save").disabled = $("show").disabled = true;
+    current = null;
+    chosen = demand = null;
+    return;
+  }
+
+  chosen = null;
+  demand = null;
+  reason = "";
+  if (!guided) return calc();
+  const h = bill("summer"),
+    c = bill("winter"),
+    day = v("day") / 100;
+
+  if (!(
+    h > 0 &&
+    c > 0 &&
+    h <= 1e10 &&
+    c <= 1e10 &&
+    $("peak").validity.valid &&
+    $("limit").validity.valid
+  )) {
+    $("usage").textContent = "";
+    reason =
+      "Nhập đủ hai hóa đơn bằng đồng, tải không âm và giới hạn mái từ 1 đến 200 tấm.";
+    return calc();
+  }
+  const H = units(h),
+    C = units(c),
+    summer = (i) => i >= 3 && i <= 8;
+  demand = {
+    day,
+    load: days.map((_, i) => (summer(i) ? H : C)),
+    before: 6 * (h + c),
+    cost: days.map((_, i) => (summer(i) ? h : c)),
+  };
+  $("usage").innerHTML =
+    [
+      ["Hè", H],
+      ["Đông", C],
+    ]
+      .map(
+        ([s, u]) =>
+          '<div class="row">' +
+          s +
+          " · " +
+          num(Math.round(u)) +
+          " kWh/tháng <span>" +
+          num(Math.round((u * day) / 3) / 10) +
+          " / " +
+          num(Math.round((u * (1 - day)) / 3) / 10) +
+          " kWh</span></div>",
+      )
+      .join("") + "<small>Ban ngày / ban đêm, tính theo tháng 30 ngày.</small>";
+  const list = [],
+    target = v("goal") / 100;
+  for (const inv of $("inv").options) {
+    const power = Number(inv.dataset.kw);
+    if (power * 0.8 < v("peak")) continue;
+    for (let n = 1; n <= (v("limit") || 200); n++) {
+      const kw = (n * v("panel")) / 1000;
+      if (kw < power || kw > power * 1.3 + 1e-9) continue;
+      for (const bat of $("bat").options) {
+        const cap = +bat.value;
+        if (!db && cap && phase === 3) continue;
+        for (let count = 1; count <= (cap ? 2 : 1); count++) {
+          if (db && !pairOK(inv, bat, count)) continue;
+          const storage = cap * count,
+            rate = model(kw, storage).rate;
+          list.push({
+            n,
+            rate,
+            storage,
+            count,
+            power,
+            inv: inv.value,
+            bat: bat.index,
+            ok: rate >= target - 1e-9,
+          });
+        }
+      }
+    }
+  }
+  list.sort(
+    (a, b) =>
+      Number(b.ok) - Number(a.ok) ||
+      (!a.ok ? b.rate - a.rate : 0) ||
+      a.storage - b.storage ||
+      a.n - b.n ||
+      a.power - b.power,
+  );
+  chosen = list[0];
+  if (!chosen) {
+    reason =
+      "Chưa có bộ phù hợp tải và giới hạn mái trong danh mục. Kiểm tra lại hoặc chuyển sang tự chọn.";
+    return calc();
+  }
+  $("qty").value = chosen.n;
+  $("inv").value = chosen.inv;
+  $("bat").selectedIndex = chosen.bat;
+  $("nb").value = chosen.count;
+  calc();
+}
+function estimate(kw, bat) {
+  $("report").hidden = true;
+  $("months").textContent = "";
+  if (!guided) return null;
+  if (!chosen || !demand) {
+    $("needResult").textContent = reason;
+    return null;
+  }
+  if (
+    !$("qty").validity.valid ||
+    !v("qty") ||
+    (v("bat") && (!v("nb") || !$("nb").validity.valid))
+  ) {
+    $("needResult").textContent = "Kiểm tra số lượng thiết bị.";
+    return null;
+  }
+  const f = model(kw, bat),
+    same =
+      chosen.n === v("qty") &&
+      chosen.inv === $("inv").value &&
+      chosen.storage === bat;
+  const text =
+    "Giảm " +
+    pct(f.rate) +
+    " cả năm · " +
+    money(Math.round(f.saving)) +
+    "/tháng";
+  const goal =
+    v("goal") === 100
+      ? ""
+      : f.rate + 1e-9 < v("goal") / 100
+        ? "Chưa đạt mục tiêu " + v("goal") + "%."
+        : "Đạt mục tiêu " + v("goal") + "%.";
+  const out =
+    (v("limit") && v("qty") > v("limit")) ||
+    v("peak") > Number($("inv").selectedOptions[0].dataset.kw) * 0.8;
+  $("needResult").innerHTML =
+    "<small>" +
+    (same ? "App đề xuất" : "Đã chỉnh tay") +
+    " · " +
+    num(kw) +
+    " kWp</small><br><b>" +
+    v("qty") +
+    " tấm · " +
+    $("inv").selectedOptions[0].dataset.kw +
+    " kW · " +
+    (bat ? num(bat) + " kWh" : "Không pin") +
+    "</b><p>" +
+    text +
+    "</p><p>" +
+    goal +
+    (out ? " Vượt giới hạn mái hoặc tải đã đặt." : "") +
+    "</p><small>Ước tính • Chưa xác minh kỹ thuật</small>" +
+    (same ? "" : '<button id="restore">Dùng lại đề xuất</button>');
+  if (!same) $("restore").onclick = refresh;
+  $("months").innerHTML =
+    "<small>Điện lưới còn trả · Tỷ lệ giảm tiền</small>" +
+    f.grid
+      .map(
+        (g, i) =>
+          '<div class="row">Tháng ' +
+          (i + 1) +
+          "<span>" +
+          money(Math.round(g)) +
+          " · " +
+          pct(1 - g / demand.cost[i]) +
+          "</span></div>",
+      )
+      .join("");
+  $("report").textContent = text + (out ? " • Vượt giới hạn" : "");
+  $("report").hidden = false;
+  return out ? null : text;
+}
+function mode(flag) {
+  guided = flag;
+  $("needs").hidden = !flag;
+  $("auto").className = flag ? "on" : "";
+  $("manual").className = flag ? "" : "on";
+  refresh();
+}
+$("auto").onclick = () => mode(true);
+$("manual").onclick = () => mode(false);
+for (const id of ["summer", "winter"]) $(id).onfocus = () => $(id).select();
+document.oninput = (e) => {
+  const x = e.target;
+  if (["summer", "winter"].includes(x.id)) {
+    const digits = x.value.replace(/\D/g, "").slice(0, 11);
+    x.value = digits ? num(+digits) : "";
+  }
+  if (x.closest("#needs") || x.id === "panel") refresh();
+  else calc();
+};
+
+async function boot() {
+  if (cloud) {
+    $("home").href = "https://vienquocdat.github.io/app-thiet-ke-solar/";
+    $("demo").href = $("home").href + "bao-gia-nhanh.html";
+    $("cloud").hidden = true;
+    $("reload").hidden = false;
+    $("reload").onclick = loadCloud;
+    loadCloud();
+  } else {
+    const load = async (name) => {
+      const r = await fetch("du-lieu/" + name + ".json", { cache: "no-cache" });
+      if (!r.ok) throw Error();
+      return r.json();
+    };
+    const [evn, nang] = await Promise.all([
+      load("gia-dien-evn"),
+      load("nang-khu-vuc"),
+    ]);
+    tariff = TaiChinh.bangBacThang(evn);
+    sun = nang.bang.dong.map((r) => r.gioNangDinh);
+    if (!revision) {
+      document.querySelector("main").hidden = false;
+      document.querySelector("footer").hidden = false;
+      setup(1);
+    }
+  }
+}
+boot().catch(() => {
+  $("status").textContent =
+    "Không tải được dữ liệu điện. Hãy mở app qua máy chủ web.";
+});

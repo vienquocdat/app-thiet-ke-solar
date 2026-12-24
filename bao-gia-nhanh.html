@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>HDT SOLAR · Báo giá nhanh</title>
+  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=62" />
+  <header>
+    <a href="./" target="_top" id="home"
+      ><img src="anh/logo-hdt.png" alt="HDT SOLAR"
+    /></a>
+    <h1>Báo giá nhanh</h1>
+    <span id="source">Giá minh họa</span>
+  </header>
+  <article style="margin-bottom: 14px">
+    <section>
+      <div class="row" style="flex-wrap: wrap">
+        <a
+          class="cloud"
+          id="cloud"
+          target="_top"
+          href="https://script.google.com/macros/s/AKfycbwI9Jxcbxo2wYPXvQkdHARD6Fr_DAz776zPZfNRe4taGlpXXSUfbzg9J-M32j4nU6As/exec"
+          >Mở bảng giá Google</a
+        >
+        <button id="reload" hidden>Cập nhật Google Sheets</button>
+        <button onclick="document.getElementById('excel').click()">
+          Đọc Excel
+        </button>
+        <input type="file" hidden id="excel" accept=".xlsx" />
+        <a href="bao-gia-nhanh.html" id="demo" target="_top">Dùng thử</a>
+      </div>
+      <p id="status" role="status">
+        Chọn nguồn dữ liệu HDT. Chế độ thử chỉ dùng giá minh họa.
+      </p>
+    </section>
+  </article>
+  <main hidden>
+    <article>
+      <section>
+        <nav id="mode">
+          <button id="auto" class="on">Theo nhu cầu điện</button
+          ><button id="manual">Tự chọn cấu hình</button>
+        </nav>
+        <nav>
+          <button id="one" class="on">1 pha</button
+          ><button id="three">3 pha</button>
+        </nav>
+        <div id="needs">
+          <h2>Tiền điện trung bình tháng</h2>
+          <div class="pair">
+            <label
+              >Mùa hè (đ)<input
+                id="summer"
+                type="text"
+                inputmode="numeric"
+                value="3.500.000" /></label
+            ><label
+              >Mùa đông (đ)<input
+                id="winter"
+                type="text"
+                inputmode="numeric"
+                value="1.800.000"
+            /></label>
+          </div>
+          <div class="row" style="margin-top: 9px">
+            <b id="light"></b><b id="night"></b>
+          </div>
+          <input
+            aria-label="Tỷ lệ dùng điện ban ngày"
+            id="day"
+            type="range"
+            min="0"
+            max="100"
+            value="40"
+          />
+          <div id="usage"></div>
+          <div class="pair">
+            <label
+              >Mục tiêu giảm tiền<select id="goal">
+                <option value="50">50%</option>
+                <option value="60">60%</option>
+                <option value="70">70%</option>
+                <option selected value="80">80%</option>
+                <option value="90">90%</option>
+                <option value="100">Tối đa</option>
+              </select></label
+            ><label
+              >Tải đồng thời (kW)<input
+                type="number"
+                id="peak"
+                step="any"
+                min="0"
+                inputmode="decimal"
+                value="6"
+                placeholder="Nếu biết"
+            /></label>
+          </div>
+          <label
+            >Số tấm tối đa trên mái (nếu biết)<input
+              type="number"
+              min="1"
+              max="200"
+              id="limit"
+              inputmode="numeric"
+              placeholder="Chưa giới hạn"
+          /></label>
+          <div id="needResult" aria-live="polite"></div>
+          <details>
+            <summary>Điện từng tháng và cách tính</summary>
+            <div id="months"></div>
+            <p>
+              Thanh Hóa · Mùa hè tháng 4–9, còn lại tính theo mùa đông. Biểu 5
+              bậc trong app (01/11/2026), giả định VAT 8%. Giờ nắng theo tháng,
+              hiệu suất hệ 80%, pin xả 90%, hiệu suất sạc xả 90%. Mô phỏng ngày
+              trung bình, chưa xét bóng đổ, không bán điện dư.
+            </p>
+            <p>
+              Thử từng cấu hình có tỷ lệ kWp/kW từ 1 đến 1,3, tải đến 80% công
+              suất biến tần. Ưu tiên ít lưu trữ rồi ít tấm nhất đạt mục tiêu
+              năm. Nếu không đạt, chọn mức giảm cao nhất. Tối đa 2 bộ pin khi tự
+              chọn theo nhu cầu, hệ 3 pha chỉ ghép pin khi có dữ liệu tương
+              thích đã duyệt. Chưa xác nhận tải dự phòng hoặc tương thích thiết
+              bị.
+            </p>
+          </details>
+        </div>
+        <div class="pair">
+          <label
+            >Nhóm khách<select id="group">
+              <option value="1.2">Khách lẻ</option>
+              <option value="1.15">Khách sỉ</option>
+            </select></label
+          ><label
+            >Kiểu lắp<select id="roof">
+              <option value="650">Áp mái tôn</option>
+              <option value="950">Khung nâng</option>
+              <option value="0">Khách tự lo</option>
+            </select></label
+          >
+        </div>
+        <label
+          >Tấm quang điện<select id="panel">
+            <option value="625">TCL · 625 Wp</option>
+            <option value="620">Risen · 620 Wp</option>
+          </select></label
+        >
+        <div class="pair">
+          <label
+            >Số tấm
+            <div class="step">
+              <button data-n="-1" aria-label="Bớt tấm">−</button
+              ><input
+                id="qty"
+                type="number"
+                min="1"
+                max="200"
+                value="16"
+                inputmode="numeric"
+              /><button data-n="1" aria-label="Thêm tấm">+</button>
+            </div></label
+          >
+          <div>
+            <small>Công suất dàn pin</small>
+            <div
+              id="kw"
+              style="font-size: 24px; font-weight: 700; color: #075582"
+            ></div>
+          </div>
+        </div>
+        <div id="bars" aria-hidden="true"></div>
+      </section>
+      <section>
+        <label>Biến tần<select id="inv"></select></label>
+        <label
+          >Pin lưu trữ<select id="bat">
+            <option value="0">Không lưu trữ</option>
+            <option value="16.07" selected>
+              Lithtech TR8500WX · 16,07 kWh
+            </option>
+            <option value="15.36">CFE-WL-15 · 15,36 kWh</option>
+          </select></label
+        >
+        <div class="pair">
+          <label
+            >Số bộ pin<input
+              id="nb"
+              type="number"
+              min="1"
+              max="10"
+              value="1"
+              inputmode="numeric" /></label
+          ><label
+            >Vận chuyển (km)<input
+              type="number"
+              id="km"
+              min="0"
+              value="15"
+              inputmode="decimal"
+              step="any"
+          /></label>
+        </div>
+        <label>Tủ điện theo bộ<select id="cab"></select></label>
+        <p id="warn"></p>
+      </section>
+      <details>
+        <summary>Sửa giá bán và chiết khấu</summary>
+        <section>
+          <p>
+            Nhập giá bán cho cả hạng mục, đã gồm VAT. Để trống để tính theo kWp.
+            Giá nhập đè giữ nguyên khi đổi số tấm.
+          </p>
+          <label
+            >Khung giàn (đ)<input
+              id="rack"
+              type="number"
+              min="0"
+              inputmode="numeric"
+          /></label>
+          <label
+            >Dây và phụ kiện (đ)<input
+              id="wire"
+              type="number"
+              min="0"
+              inputmode="numeric"
+          /></label>
+          <label
+            >Nhân công (đ)<input
+              id="labor"
+              type="number"
+              min="0"
+              inputmode="numeric"
+          /></label>
+          <label
+            >Chiết khấu (đ)<input
+              id="disc"
+              type="number"
+              min="0"
+              inputmode="numeric" /></label
+          ><button class="link" id="reset">Khôi phục giá mặc định</button>
+        </section>
+      </details>
+    </article>
+    <aside id="result">
+      <div class="hero">
+        Tổng đầu tư gồm VAT<strong id="total" aria-live="polite"></strong>
+        <div id="summary"></div>
+        <small id="stamp">Giá giả định để thử thao tác</small>
+      </div>
+      <div id="report" hidden></div>
+      <section id="lines"></section>
+      <section>
+        <button class="primary" id="save">Lưu để so sánh</button
+        ><button class="link" id="show">Xem như khách hàng</button>
+        <div id="saved"></div>
+        <p id="msg" role="status"></p>
+      </section>
+    </aside>
+  </main>
+  <footer hidden>
+    <div><small id="footnote">Giá thử gồm VAT</small><b id="bottom"></b></div>
+    <button class="primary" id="jump">Xem chi tiết</button>
+  </footer>
+  <dialog id="dlg">
+    <div class="row">
+      <img src="anh/logo-hdt.png" alt="HDT SOLAR" /><button id="close">
+        Đóng
+      </button>
+    </div>
+    <p id="customer">
+      Minh họa • Chưa xác minh kỹ thuật • Không dùng để giao dịch
+    </p>
+    <div id="cards"></div>
+  </dialog>
+  <script src="js/tai-chinh.js?v=62"></script>
+  <script src="js/bao-gia-nhanh.js?v=62"></script>
+</html>

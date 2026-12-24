@@ -98,7 +98,7 @@ h4 { margin: 4px 0 8px; font-size: 16px; font-weight: 600; }
 
 /* ---------- Danh sách hồ sơ: điện thoại = thẻ, máy tính = bảng ---------- */
 .dem-ho-so { font-size: 13px; color: var(--chu-phu); margin: 0 0 8px; }
-.dau-danh-sach-viec { display: flex; align-items: center; gap: 12px; order: -1; }
+.dau-danh-sach-viec { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; order: -1; }
 .dau-danh-sach-viec:empty { display: none; }
 .chip-canh-bao {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 8px 4px 12px; transition: transform 120ms var(--de-nhan);
