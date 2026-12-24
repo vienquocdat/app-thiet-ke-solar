@@ -278,13 +278,18 @@
     </article>
     <aside id="result">
       <div class="hero">
-        Tổng đầu tư gồm VAT<strong id="total" aria-live="polite"></strong>
+        <span id="priceTitle">Dự toán sơ bộ gồm VAT</span><strong id="total" aria-live="polite"></strong>
         <div id="summary"></div>
         <small id="stamp">Giá giả định để thử thao tác</small>
       </div>
       <div id="report" hidden></div>
       <section id="lines"></section>
       <section>
+        <div id="surveyForm" hidden>
+          <label>Tên khảo sát<input id="surveyName" maxlength="64" placeholder="Ví dụ nhà Đông Quang" /></label>
+          <button id="surveySave">Lưu khảo sát trên máy</button>
+          <small>Mở lại từ Lịch sử trên trình duyệt này. Giá và chiết khấu nhập tay sẽ được đặt lại.</small>
+        </div>
         <button class="primary" id="save">Lưu để so sánh</button
         ><button class="link" id="show">Xem như khách hàng</button>
         <button class="primary" id="issue" disabled>Lập báo giá HDT</button>
@@ -313,6 +318,9 @@
       <h2>Lịch sử báo giá</h2>
       <button id="archiveClose">Đóng</button>
     </div>
+    <h3>Khảo sát trên máy</h3>
+    <div id="surveys"></div>
+    <h3>Báo giá đã lập</h3>
     <p id="locationNote"></p>
     <button id="readAccount" hidden>Xem bản lưu theo tài khoản Google</button>
     <div id="records"></div>
@@ -363,5 +371,5 @@
   <script src="js/xuat-hdt.js?v=70"></script>
   <script src="js/tai-chinh.js?v=70"></script>
   <script src="js/buc-xa.js?v=72"></script>
-  <script src="js/bao-gia-nhanh.js?v=73"></script>
+  <script src="js/bao-gia-nhanh.js?v=74"></script>
 </html>

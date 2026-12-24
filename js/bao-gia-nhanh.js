@@ -514,7 +514,7 @@ function setup(p) {
   $("bat").disabled = p === 3;
   refresh();
 }
-const nameOf = (id) => escapeText($(id).selectedOptions[0].text);
+const nameOf = (id) => escapeText($(id).selectedOptions[0]?.text || "Chưa chọn");
 function quoteLines(q, kw, inv, bat, count, issues, preview) {
   const b = +bat.value * count, scale = v("group");
   const cost = (x) => Math.round(x * 1000 * scale),
@@ -592,9 +592,22 @@ function calc() {
       ["qty", "km", "nb"].every((id) => $(id).disabled || $(id).value !== "") &&
       sum >= 0 &&
       Number.isSafeInteger(sum);
-  $("total").textContent = $("bottom").textContent = valid
-    ? money(sum)
-    : "Kiểm tra số liệu";
+  const ready = guided ? !!forecast : q > 0 && $("qty").validity.valid &&
+    (!v("bat") || (v("nb") > 0 && $("nb").validity.valid));
+  const missing = lines.filter(([,x]) => x === null).map(([label]) => label);
+  const known = lines.filter(([,x]) => x > 0);
+  const subtotal = known.reduce((acc,[,x]) => acc + x, 0);
+  const checks = issues.filter(x => !x.includes(" · Thiếu đơn giá") && !x.includes(" · Chưa có tỷ lệ"));
+  const partial = db && ready && (missing.length || !$("km").value) &&
+    checks.every(x => x.startsWith("Nhập km")) && subtotal > 0 && Number.isSafeInteger(subtotal) &&
+    [...custom,"km"].every(id => $(id).disabled || $(id).validity.valid);
+  const title = valid ? "Dự toán sơ bộ gồm VAT" : partial ? "Tạm tính trước chiết khấu" : "Cấu hình hệ thống";
+  $("priceTitle").textContent = title;
+  if (db) $("footnote").textContent = valid ? title : partial ? "Tạm tính một phần" : "Chưa có tổng giá";
+  $("total").textContent = $("bottom").textContent = valid ? money(sum)
+    : partial ? money(subtotal) : !ready ? "Kiểm tra đầu vào" : checks.some(x => !x.startsWith("Nhập km")) ? "Cần kiểm tra" : "Chưa đủ giá";
+  $("surveyForm").hidden = !(db && guided && ready);
+  $("issue").hidden = !!db && !valid;
   const specs = [
     ["Điện lưới", phase + " pha"],
     ["Dàn pin mặt trời", q + " tấm · " + num(kw) + " kWp"],
@@ -604,34 +617,17 @@ function calc() {
   const desc = specs.map(([label,value]) => label + " " + value).join(" · ");
   $("summary").innerHTML = (guided && !chosen ? "<small>Cấu hình đang chọn · Chưa có đề xuất</small>" : "") +
     specs.map(([label,value]) => '<div class="row"><span>' + label + '</span><b>' + value + '</b></div>').join("");
-  if (guided && reason) issues.unshift(reason);
-  $("lines").innerHTML = valid
-    ? lines
-        .map(
-          ([t, x]) =>
-            '<div class="row"><span>' +
-            t +
-            "</span><b>" +
-            money(x) +
-            "</b></div>",
-        )
-        .join("")
-    : issues.length
-      ? lines
-          .filter(([, x]) => x !== null && x > 0)
-          .map(
-            ([name, x]) =>
-              '<div class="row"><span>' +
-              name +
-              "</span><b>" +
-              money(x) +
-              "</b></div>",
-          )
-          .join("") +
-        "<p>Chưa thể tính tổng</p><ul>" +
-        issues.map(x => "<li>" + escapeText(x) + "</li>").join("") +
-        "</ul>"
-      : "Kiểm tra số lượng, quãng đường, giá bán và chiết khấu.";
+  if (!ready) $("summary").textContent = "";
+  if (guided && reason) checks.unshift(reason);
+  if (missing.length && ready) checks.push("Chưa có giá bán cho " + missing.join(", ") + ".");
+  if (!ready && !reason) checks.unshift("Kiểm tra nhu cầu và số lượng thiết bị.");
+  if (!ready) checks.splice(1);
+  $("lines").innerHTML = (valid ? lines : partial ? known : [])
+    .map(([label,x]) => '<div class="row"><span>' + escapeText(label) + "</span><b>" + money(x) + "</b></div>").join("");
+  if (!valid) $("lines").innerHTML +=
+    (partial ? "<strong>Chưa phải giá trọn gói</strong>" : "") +
+    (checks.length ? "<ul>" + checks.map(x => "<li>" + escapeText(x) + "</li>").join("") + "</ul>"
+      : "Kiểm tra số lượng, quãng đường, giá bán và chiết khấu.");
   const quote = HDT.capture(lines, valid, q, kw, k, b, sum);
   current = valid
     ? {
@@ -767,7 +763,7 @@ function reading(id, fromKwh) {
     cash.setSelectionRange(pos, pos);
   }
   (fromKwh ? cash : energy).value = ok ? num(fromKwh ? Math.round(amount) : Math.round(kwh * 10) / 10) : "";
-  readings[id] = ok ? {amount, kwh} : null;
+  readings[id] = ok ? {amount, kwh, fromKwh} : null;
 }
 function period(single) {
   if (single === averageOnly) return;
@@ -868,6 +864,8 @@ function refresh() {
   $("light").textContent = "Ban ngày " + v("day") + "%";
   $("night").textContent = "Ban đêm " + (100 - v("day")) + "%";
   if (db && (!$("panel").options.length || !$("inv").options.length)) {
+    $("surveyForm").hidden = true;
+    $("priceTitle").textContent = "Cấu hình hệ thống";
     $("lines").textContent = $("needResult").textContent =
       "Cần tấm pin và biến tần đúng pha có giá. Kiểm tra Sử dụng ở THIET_BI cột L, công suất và mức mua.";
     $("kw").textContent =
@@ -1062,9 +1060,9 @@ $("manual").onclick = () => mode(false);
 for (const id of ["summer", "winter", "summerKwh", "winterKwh"]) $(id).onfocus = () => $(id).select();
 document.oninput = (e) => {
   const x = e.target;
-  if (x.closest("#settings")) return;
+  if (x.closest("dialog, #surveyForm")) return;
   if (x.closest("#seasonFields")) reading(x.id.replace("Kwh", ""), x.id.endsWith("Kwh"));
-  if (x.closest("#needs") || ["panel", "group", "roof", "cab", "km", ...custom, "disc"].includes(x.id)) refresh();
+  if (x.closest("#needs") || ["panel", "group", "roof"].includes(x.id)) refresh();
   else calc();
 };
 
@@ -1121,6 +1119,74 @@ async function boot() {
   }
 }
 HDT.init();
+const surveyKey = "hdt-surveys-v1";
+const fields = ["day","goal","peak","backup","limit","group","roof","km"];
+const surveys = () => JSON.parse(localStorage.getItem(surveyKey) || "[]");
+$("surveySave").onclick = () => {
+  if ($("surveyForm").hidden) return;
+  const record = {
+    name: $("surveyName").value.trim() || "Khảo sát",
+    time: new Date().toLocaleString("vi-VN"), phase, averageOnly,
+    input: Object.fromEntries(fields.map(id => [id,$(id).value])),
+    usage: ["summer","winter"].map(id => {
+      const energy = !!readings[id]?.fromKwh;
+      return {energy, raw: $(id + (energy ? "Kwh" : "")).value};
+    }),
+    panel: selected("panel"), inv: selected("inv"), bat: selected("bat"),
+    cab: selected("cab"), qty: v("qty"), nb: v("nb")
+  };
+  try {
+    localStorage.setItem(surveyKey, JSON.stringify([record,...surveys()]));
+    $("msg").textContent = "Đã lưu khảo sát trong Lịch sử trên máy này.";
+    $("surveyName").value = "";
+  } catch {
+    $("msg").textContent = "Không lưu được. Kiểm tra quyền và dung lượng lưu trữ trình duyệt.";
+  }
+};
+function openSurvey(r, note) {
+  if (!db) return note.textContent = "Cần tải bảng giá HDT trước khi mở.";
+  const exists = (id,key) => Array.from($(id).options).some(o => o.dataset.key === key);
+  if (!exists("group",r.input.group) || !exists("panel",r.panel) || !exists("bat",r.bat) ||
+      !db.codes.some(d => d[0] === r.inv && d[1] === "Biến tần" && +d[4] === r.phase && positive(d[7])) ||
+      (r.cab && !db.cabinets.some(c => c[0] === r.cab && +c[2] === r.phase)))
+    return note.textContent = "Thiếu nhóm khách hoặc thiết bị đã lưu trong bảng giá. Chưa đổi cấu hình.";
+  $("archive").close();
+  for (const id of [...custom,"disc"]) $(id).value = "";
+  period(r.averageOnly);
+  periodDrafts = {};
+  ["summer","winter"].forEach((id,i) => {
+    const {energy,raw} = r.usage[i];
+    $(id + (energy ? "Kwh" : "")).value = raw;
+    reading(id,energy);
+  });
+  for (const id of fields) $(id).value = r.input[id];
+  const pick = id => $(id).selectedIndex = Array.from($(id).options).findIndex(o => o.dataset.key === r[id]);
+  pick("panel");
+  setup(r.phase);
+  if (r.cab) pick("cab");
+  mode(true);
+  pick("inv");
+  pick("bat");
+  $("qty").value = r.qty;
+  $("nb").value = r.nb;
+  $("surveyName").value = r.name;
+  calc();
+  $("msg").textContent = "Đã mở " + r.name + " theo bảng giá đang tải trong app. Kiểm tra lại tủ điện và chiết khấu.";
+  $("result").scrollIntoView();
+}
+$("archiveOpen").addEventListener("click", () => {
+  const box = $("surveys");
+  box.replaceChildren();
+  try {
+    for (const row of surveys()) {
+      const button = document.createElement("button"), note = document.createElement("p");
+      button.textContent = row.name + " · " + row.time + " · " + row.qty + " tấm";
+      button.onclick = () => openSurvey(row,note);
+      box.append(button,note);
+    }
+    if (!box.childElementCount) box.textContent = "Chưa lưu khảo sát.";
+  } catch { box.textContent = "Không đọc được khảo sát trên máy."; }
+});
 boot().catch(() => {
   priceError("Không tải được dữ liệu. Vui lòng kiểm tra kết nối.");
 });
