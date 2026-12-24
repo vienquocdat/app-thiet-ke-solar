@@ -475,3 +475,11 @@ header button { font-size:14px; color:#075478 }
   .heading { order:-1; width:100%; display:flex; align-items:center; justify-content:space-between }
   #home { margin-right:auto }
 }
+#summary .row { padding:4px 0; gap:10px; font-size:14px }
+#summary { margin-bottom:8px }
+#seasonFields { margin:10px 0 }
+#seasonFields label { margin-top:0 }
+#seasonFields .pair { grid-template-columns: repeat(2,minmax(0,1fr)) }
+#lines ul { padding-left:18px; margin:6px 0; color:#67451a }
+#lines li { margin-bottom:5px }
+#usage .row { flex-wrap:wrap }

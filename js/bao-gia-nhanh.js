@@ -156,8 +156,9 @@ function connect(data, label) {
   for (const id of [...custom, "disc", "km"]) $(id).value = "";
   $("usage").textContent = "";
   $("peak").value = "";
-  $("summer").value = "";
-  $("winter").value = "";
+  for (const id of ["summer","winter","summerKwh","winterKwh"]) $(id).value = "";
+  readings = {};
+  periodDrafts = {};
   $("qty").value = "1";
   $("nb").value = "1";
   document.querySelector("main").hidden = false;
@@ -281,7 +282,7 @@ function realLines(q, kw, issues, inv, bat, count, preview) {
       db.groups.filter((r) => r[0] === $("group").value && r[1] === key),
     )?.[2];
     if (!positive(cost) || !Number.isFinite(rate) || rate < 0) {
-      issues.push("Kiểm tra giá và tỷ lệ " + key);
+      issues.push(key + (!positive(cost) ? " · Thiếu đơn giá hợp lệ" : " · Chưa có tỷ lệ hợp lệ cho nhóm khách"));
       return null;
     }
     const value = Math.round(cost * amount * (1 + rate));
@@ -595,15 +596,16 @@ function calc() {
   $("total").textContent = $("bottom").textContent = valid
     ? money(sum)
     : "Kiểm tra số liệu";
-  let desc =
-    phase +
-    " pha · " +
-    num(kw) +
-    " kWp · " +
-    k +
-    " kW · " +
-    (b ? num(b) + " kWh" : "Không lưu trữ");
-  $("summary").textContent = desc;
+  const specs = [
+    ["Điện lưới", phase + " pha"],
+    ["Dàn pin mặt trời", q + " tấm · " + num(kw) + " kWp"],
+    ["Biến tần", k + " kW"],
+    ["Pin lưu trữ", b ? v("nb") + " bộ · " + num(b) + " kWh" : "Không dùng"],
+  ];
+  const desc = specs.map(([label,value]) => label + " " + value).join(" · ");
+  $("summary").innerHTML = (guided && !chosen ? "<small>Cấu hình đang chọn · Chưa có đề xuất</small>" : "") +
+    specs.map(([label,value]) => '<div class="row"><span>' + label + '</span><b>' + value + '</b></div>').join("");
+  if (guided && reason) issues.unshift(reason);
   $("lines").innerHTML = valid
     ? lines
         .map(
@@ -627,9 +629,9 @@ function calc() {
               "</b></div>",
           )
           .join("") +
-        "<p>Chưa thể tính tổng. " +
-        issues.join(" • ") +
-        "</p>"
+        "<p>Chưa thể tính tổng</p><ul>" +
+        issues.map(x => "<li>" + escapeText(x) + "</li>").join("") +
+        "</ul>"
       : "Kiểm tra số lượng, quãng đường, giá bán và chiết khấu.";
   const quote = HDT.capture(lines, valid, q, kw, k, b, sum);
   current = valid
@@ -742,7 +744,55 @@ let guided = true,
   reason = "";
 const pct = (x) => num(Math.round(x * 1000) / 10) + "%",
   days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const bill = (id) => Number($(id).value.replaceAll(".", ""));
+let readings = {}, averageOnly = false, periodDrafts = {};
+function reading(id, fromKwh) {
+  const cash = $(id), energy = $(id + "Kwh");
+  const raw = (fromKwh ? energy : cash).value.trim();
+  const clean = raw.replace(/\s/g, "");
+  const value = /^\d{1,3}(\.\d{3})+(,\d*)?$/.test(clean)
+    ? Number(clean.replaceAll(".", "").replace(",", "."))
+    : Number(clean.replace(",", "."));
+  const valid = raw && /^[0-9.,]+$/.test(clean) && value > 0 &&
+    Number.isFinite(value) && (fromKwh || Number.isInteger(value));
+  const amount = valid ? (fromKwh ? TaiChinh.tienDien(value, tariff) : value) : 0;
+  const kwh = fromKwh ? value : units(amount);
+  const ok = amount > 0 && amount <= 1e10 && kwh > 0;
+  if (!fromKwh && valid) cash.value = num(value);
+  (fromKwh ? cash : energy).value = ok ? num(fromKwh ? Math.round(amount) : Math.round(kwh * 10) / 10) : "";
+  readings[id] = ok ? {amount, kwh} : null;
+}
+function period(single) {
+  if (single === averageOnly) return;
+  periodDrafts[averageOnly] = {
+    cash: $("summer").value, energy: $("summerKwh").value, reading: readings.summer
+  };
+  const draft = periodDrafts[single];
+  if (draft) {
+    $("summer").value = draft.cash;
+    $("summerKwh").value = draft.energy;
+    readings.summer = draft.reading;
+  } else if (single && readings.winter) {
+    const kwh = readings.summer ? (readings.summer.kwh + readings.winter.kwh) / 2 : readings.winter.kwh;
+    $("summerKwh").value = num(Math.round(kwh * 10) / 10);
+    reading("summer", true);
+  } else if (!single) {
+    $("summer").value = $("summerKwh").value = "";
+    readings.summer = null;
+  }
+  averageOnly = single;
+  $("winterFields").hidden = single;
+  $("hotCash").textContent = single ? "Tiền (đ/tháng)" : "Hè · Tiền (đ)";
+  $("hotUnits").textContent = single ? "Số điện (kWh/tháng)" : "Hè · Số điện (kWh)";
+  $("periodNote").textContent = single ? "Dùng cùng mức tiêu thụ cho cả 12 tháng." : "Mùa hè tháng 4–9, còn lại tính theo mùa đông.";
+  for (const id of ["seasonal","average"]) {
+    const active = (id === "average") === single;
+    $(id).classList.toggle("on", active);
+    $(id).setAttribute("aria-pressed", String(active));
+  }
+  refresh();
+}
+$("average").onclick = () => period(true);
+$("seasonal").onclick = () => period(false);
 function units(cash) {
   let n = 0,
     rest = cash / (1 + tariff.vat);
@@ -793,51 +843,28 @@ function refresh() {
   demand = null;
   reason = "";
   if (!guided) return calc();
-  const h = bill("summer"),
-    c = bill("winter"),
-    day = v("day") / 100;
-
-  if (!(
-    h > 0 &&
-    c > 0 &&
-    h <= 1e10 &&
-    c <= 1e10 &&
-    (!v("backup") || v("peak") > 0) &&
-    $("peak").validity.valid &&
-    $("limit").validity.valid
-  )) {
-    $("usage").textContent = "";
-    reason =
-      "Nhập đủ hai hóa đơn bằng đồng, tải dương nếu cần dự phòng và giới hạn mái từ 1 đến 200 tấm nếu biết.";
-    return calc();
-  }
-  const H = units(h),
-    C = units(c),
-    summer = (i) => i >= 3 && i <= 8;
+  const day = v("day") / 100;
+  const hot = readings.summer, cold = averageOnly ? hot : readings.winter;
+  const seasons = averageOnly ? [["TB", hot]] : [["Hè", hot], ["Đông", cold]];
+  $("usage").innerHTML = seasons.filter(([,r]) => r).map(([label,r]) =>
+    '<div class="row"><b>' + label + '</b><span>Ngày ' +
+    num(Math.round(r.kwh * day / 3) / 10) + ' kWh</span><span>Đêm ' +
+    num(Math.round(r.kwh * (1-day) / 3) / 10) + ' kWh</span></div>'
+  ).join("") + (hot || cold ? "<small>Trung bình mỗi ngày, tính theo tháng 30 ngày.</small>" : "");
+  $("peak").placeholder = v("backup") ? "Bắt buộc" : "Nếu biết";
+  $("peakLabel").textContent = v("backup") ? "Tải dự phòng (kW)" : "Tải đồng thời (kW)";
+  if (!hot || !cold) reason = "Nhập tiền hoặc số điện " +
+    (averageOnly ? "trung bình tháng." : !hot && !cold ? "cho từng mùa." : !hot ? "mùa hè." : "mùa đông.");
+  else if (v("backup") && !(v("peak") > 0)) reason = "Nhập tải dự phòng (kW) hoặc chọn không cần dự phòng.";
+  else if (!$("peak").validity.valid) reason = "Kiểm tra công suất tải (kW).";
+  else if (!$("limit").validity.valid) reason = "Giới hạn mái từ 1 đến 200 tấm hoặc để trống.";
+  if (reason) return calc();
+  const months = days.map((_,i) => i >= 3 && i <= 8 ? hot : cold);
   demand = {
-    day,
-    load: days.map((_, i) => (summer(i) ? H : C)),
-    before: 6 * (h + c),
-    cost: days.map((_, i) => (summer(i) ? h : c)),
+    day, load: months.map(r => r.kwh),
+    before: 6 * (hot.amount + cold.amount),
+    cost: months.map(r => r.amount),
   };
-  $("usage").innerHTML =
-    [
-      ["Hè", H],
-      ["Đông", C],
-    ]
-      .map(
-        ([s, u]) =>
-          '<div class="row">' +
-          s +
-          " · " +
-          num(Math.round(u)) +
-          " kWh/tháng <span>" +
-          num(Math.round((u * day) / 3) / 10) +
-          " / " +
-          num(Math.round((u * (1 - day)) / 3) / 10) +
-          " kWh</span></div>",
-      )
-      .join("") + "<small>Ban ngày / ban đêm, tính theo tháng 30 ngày.</small>";
   const rates = new Map();
   const list = [],
     target = v("goal") / 100;
@@ -938,14 +965,14 @@ function estimate(kw, bat) {
   $("needResult").innerHTML =
     "<small>" +
     (same ? "App đề xuất" : "Đã chỉnh tay") +
-    " · " +
+    " · Dàn pin " +
     num(kw) +
     " kWp</small><br><b>" +
     v("qty") +
-    " tấm · " +
+    " tấm · Biến tần " +
     $("inv").selectedOptions[0].dataset.kw +
     " kW · " +
-    (bat ? num(bat) + " kWh" : "Không pin") +
+    (bat ? "Pin lưu trữ " + num(bat) + " kWh" : "Không lưu trữ") +
     "</b><p>" +
     text +
     "</p><p>" +
@@ -985,14 +1012,11 @@ function mode(flag) {
 }
 $("auto").onclick = () => mode(true);
 $("manual").onclick = () => mode(false);
-for (const id of ["summer", "winter"]) $(id).onfocus = () => $(id).select();
+for (const id of ["summer", "winter", "summerKwh", "winterKwh"]) $(id).onfocus = () => $(id).select();
 document.oninput = (e) => {
   const x = e.target;
   if (x.closest("#settings")) return;
-  if (["summer", "winter"].includes(x.id)) {
-    const digits = x.value.replace(/\D/g, "").slice(0, 11);
-    x.value = digits ? num(+digits) : "";
-  }
+  if (x.closest("#seasonFields")) reading(x.id.replace("Kwh", ""), x.id.endsWith("Kwh"));
   if (x.closest("#needs") || ["panel", "group", "roof", "cab", ...custom, "disc"].includes(x.id)) refresh();
   else calc();
 };
@@ -1035,6 +1059,7 @@ async function boot() {
       document.querySelector("footer").hidden = false;
       priceState("Giá minh họa");
       $("status").textContent = "Đang dùng giá minh họa. Kết nối Google Sheets hoặc đọc file Excel HDT để xuất báo giá.";
+      for (const id of ["summer","winter"]) reading(id, false);
       setup(1);
     }
   }

@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>HDT SOLAR · Báo giá nhanh</title>
-  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=69" />
+  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=70" />
   <header>
     <a href="./" target="_top" id="home"
       ><img src="anh/logo-hdt.png" alt="HDT SOLAR"
@@ -66,21 +66,21 @@
           ><button id="three">3 pha</button>
         </nav>
         <div id="needs">
-          <h2>Tiền điện trung bình tháng</h2>
-          <div class="pair">
-            <label
-              >Mùa hè (đ)<input
-                id="summer"
-                type="text"
-                inputmode="numeric"
-                value="3.500.000" /></label
-            ><label
-              >Mùa đông (đ)<input
-                id="winter"
-                type="text"
-                inputmode="numeric"
-                value="1.800.000"
-            /></label>
+          <h2>Điện tiêu thụ mỗi tháng</h2>
+          <nav aria-label="Kỳ tính điện">
+            <button id="seasonal" class="on" aria-pressed="true">Hè và đông</button>
+            <button id="average" aria-pressed="false">Một mức trung bình</button>
+          </nav>
+          <small>Nhập tiền hoặc số điện. App tự tính ô còn lại theo biểu giá trong app, gồm VAT.</small>
+          <div id="seasonFields">
+            <div class="pair">
+              <label><span id="hotCash">Hè · Tiền (đ)</span><input id="summer" type="text" inputmode="numeric" value="3.500.000" placeholder="Số tiền"></label>
+              <label><span id="hotUnits">Hè · Số điện (kWh)</span><input id="summerKwh" type="text" inputmode="decimal" placeholder="Số điện"></label>
+            </div>
+            <div class="pair" id="winterFields">
+              <label>Đông · Tiền (đ)<input id="winter" type="text" inputmode="numeric" value="1.800.000" placeholder="Số tiền"></label>
+              <label>Đông · Số điện (kWh)<input id="winterKwh" type="text" inputmode="decimal" placeholder="Số điện"></label>
+            </div>
           </div>
           <div class="row" style="margin-top: 9px">
             <b id="light"></b><b id="night"></b>
@@ -105,7 +105,7 @@
                 <option value="100">Tối đa</option>
               </select></label
             ><label
-              >Tải đồng thời (kW)<input
+              ><span id="peakLabel">Tải đồng thời (kW)</span><input
                 type="number"
                 id="peak"
                 step="any"
@@ -133,7 +133,7 @@
             <summary>Điện từng tháng và cách tính</summary>
             <div id="months"></div>
             <p>
-              Thanh Hóa · Mùa hè tháng 4–9, còn lại tính theo mùa đông. Biểu 5
+              Thanh Hóa · <span id="periodNote">Mùa hè tháng 4–9, còn lại tính theo mùa đông.</span> Biểu 5
               bậc trong app (01/11/2026), giả định VAT 8%. Giờ nắng theo tháng,
               hiệu suất hệ 80%, pin xả 90%, hiệu suất sạc xả 90%. Mô phỏng ngày
               trung bình, chưa xét bóng đổ, không bán điện dư.
@@ -347,9 +347,9 @@
     </div>
     <p id="feedback" role="status"></p>
   </dialog>
-  <script src="js/mau-hdt.js?v=69"></script>
-  <script src="js/tep-hdt.js?v=69"></script>
-  <script src="js/xuat-hdt.js?v=69"></script>
-  <script src="js/tai-chinh.js?v=69"></script>
-  <script src="js/bao-gia-nhanh.js?v=69"></script>
+  <script src="js/mau-hdt.js?v=70"></script>
+  <script src="js/tep-hdt.js?v=70"></script>
+  <script src="js/xuat-hdt.js?v=70"></script>
+  <script src="js/tai-chinh.js?v=70"></script>
+  <script src="js/bao-gia-nhanh.js?v=70"></script>
 </html>
