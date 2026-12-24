@@ -196,7 +196,10 @@ function pairOK(inv, bat, n) {
     (r) => r[0] === inv.dataset.key && r[1] === bat.dataset.key,
   );
   if (db.map.get(inv.dataset.key)?.d[5] !== "Hybrid") return false;
-  if (!matches.length) return phase !== 3;
+  if (!matches.length) {
+    const battery = db.map.get(bat.dataset.key)?.d;
+    return phase !== 3 && !/^(Tủ công nghiệp|Mô-đun cao áp)/.test(battery?.[15] || "");
+  }
   const match = single(matches);
   return (
     match?.[6] === "Tương thích" &&
@@ -211,20 +214,29 @@ function pairOK(inv, bat, n) {
 function pvKey(inv) {
   return "hdt-pv-v1:" + JSON.stringify([inv.dataset.key || "demo", inv.text, inv.dataset.kw]);
 }
+function sheetRange(inv) {
+  const row = db?.hasPV && db.map.get(inv.dataset.key)?.d;
+  const blank = x => x == null || x === "";
+  if (!row || row.slice(12, 15).every(blank)) return null;
+  const power = +inv.dataset.kw;
+  // M and O are optional sizing preferences, never infer a manufacturer minimum.
+  const min = blank(row[12]) ? power : row[12], max = row[13];
+  const ratio = blank(row[14]) ? 100 * min / power : row[14];
+  if (Number.isFinite(min) && min >= 0 && positive(max) && positive(ratio) &&
+      !outside(power * ratio / 100, {min, max}))
+    return {min, max, ratio, shared:true, defaultMin:blank(row[12])};
+  return {min:0, max:0, ratio:100, invalid:true};
+}
 function pvRange(inv) {
   const power = +inv.dataset.kw;
+  const sheet = sheetRange(inv);
+  if (sheet?.invalid) return sheet;
   try {
     const r = JSON.parse(localStorage.getItem(pvKey(inv)));
-    if (r && r.min >= 0 && r.max > 0 && r.max >= r.min && r.ratio > 0) return r;
+    if (r && Number.isFinite(r.min) && r.min >= 0 && positive(r.max) && r.max >= r.min &&
+        positive(r.ratio) && (!sheet || r.max <= sheet.max)) return r;
   } catch {}
-  const row = db?.hasPV && db.map.get(inv.dataset.key)?.d;
-  if (row && row.slice(12, 15).some(x => x != null && x !== "")) {
-    const [min, max, ratio] = row.slice(12, 15);
-    if (Number.isFinite(min) && min >= 0 && positive(max) && positive(ratio) &&
-        !outside(power * ratio / 100, {min, max})) return {min, max, ratio, shared:true};
-    return {min:0, max:0, ratio:100, invalid:true};
-  }
-  return {min: power, max: power * 1.3, ratio: 100, assumed: true};
+  return sheet || {min: power, max: power * 1.3, ratio: 100, assumed: true};
 }
 function outside(kw, r) {
   return kw < r.min - 1e-9 || kw > r.max + 1e-9;
@@ -237,6 +249,7 @@ function editRange() {
   $("pvMax").value = +r.max.toFixed(6);
   $("pvRatio").value = r.ratio;
   $("pvNote").textContent = r.invalid ? "Dữ liệu M–O chưa hợp lệ. Model đang bị loại khỏi đề xuất." :
+    r.defaultMin ? "Trần PV theo bảng HDT. Mức tối thiểu 100% là giả định của app." :
     r.shared ? "Đang dùng thông số từ bảng HDT." : r.assumed ? "Tạm tính 100–130% khi thiếu dữ liệu riêng." : "Đang dùng giới hạn riêng.";
 }
 $("pvModel").onchange = editRange;
@@ -244,6 +257,9 @@ function saveRange(clear) {
   const inv = $("inv").options[$("pvModel").selectedIndex];
   if (!inv) return;
   const r = {min:v("pvMin"), max:v("pvMax"), ratio:v("pvRatio")};
+  const sheet = sheetRange(inv);
+  if (!clear && sheet && (sheet.invalid || r.max > sheet.max))
+    return $("pvNote").textContent = "Kiểm tra bảng HDT. Giới hạn riêng không được vượt trần PV của model.";
   if (!clear && (r.min > r.max || outside(r.ratio * inv.dataset.kw / 100, r)))
     return $("pvNote").textContent = "Kiểm tra khoảng PV và tỷ lệ khuyến nghị trong khoảng đó.";
   try {
@@ -537,7 +553,8 @@ function calc() {
   $("bars").innerHTML = q <= 24 && q > 0 ? "<i></i>".repeat(Math.floor(q)) : "";
   $("warn").textContent =
     (!db && phase === 3 ? "Bản thử chưa ghép pin cho hệ 3 pha. " : "") +
-    (range.invalid ? "Kiểm tra thông số PV trong bảng HDT. " : range.assumed ? "Tạm tính DC/AC 100–130%, chưa có giới hạn riêng. " : "PV theo cài đặt " + num(range.min) + "–" + num(range.max) + " kWp. ") +
+    (range.defaultMin ? "Trần PV theo bảng HDT " + num(range.max) + " kWp. Mức tối thiểu 100% do app giả định. " : range.invalid ? "Kiểm tra thông số PV trong bảng HDT. " : range.assumed ? "Tạm tính DC/AC 100–130%, chưa có giới hạn riêng. " : "PV theo cài đặt " + num(range.min) + "–" + num(range.max) + " kWp. ") +
+    (kw > k * 1.3 ? "Mô phỏng chưa trừ tổn thất do giới hạn công suất biến tần. " : "") +
     (outside(kw, range)
       ? "Kiểm tra lại tỷ lệ dàn pin và biến tần. "
       : "") +
@@ -827,6 +844,7 @@ function refresh() {
   for (const inv of $("inv").options) {
     const power = Number(inv.dataset.kw);
     const range = pvRange(inv);
+    if (db?.map.get(inv.dataset.key)?.d[5] === "Độc lập") continue;
     if (v("backup") && power * 0.8 < v("peak")) continue;
     for (let n = 1; n <= (v("limit") || 200); n++) {
       const kw = (n * v("panel")) / 1000;
@@ -934,6 +952,7 @@ function estimate(kw, bat) {
     goal +
     (out ? " Kiểm tra giới hạn mái hoặc tải dự phòng." : "") +
     (v("backup") ? " Cần kiểm tra công suất cổng dự phòng và dòng xả pin." : " Lưới bù tải thiếu khi có điện.") +
+    (kw > +$("inv").selectedOptions[0].dataset.kw * 1.3 ? " Chưa tính cắt đỉnh công suất." : "") +
     (same && chosen.assumed ? " PV tạm tính 100–130%." : "") +
     (same && !Number.isFinite(chosen.price) ? " Thiếu đơn giá, chưa tối ưu được chi phí." : "") +
     "</p><small>Ước tính • Chưa xác minh kỹ thuật</small>" +

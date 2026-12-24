@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>HDT SOLAR · Báo giá nhanh</title>
-  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=68" />
+  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=69" />
   <header>
     <a href="./" target="_top" id="home"
       ><img src="anh/logo-hdt.png" alt="HDT SOLAR"
@@ -48,7 +48,7 @@
           <label>PV tối đa (kWp)<input required id="pvMax" type="number" min="0.001" step="any"></label>
         </div>
         <label>Tỷ lệ DC/AC khuyến nghị (%)<input required id="pvRatio" type="number" min="1" step="any"></label>
-        <small>Nhập theo tài liệu của model. Tỷ lệ dùng để ưu tiên khi bằng giá. Lưu trên trình duyệt này. Đặt lại để dùng dữ liệu chung từ THIET_BI nếu có (M–O lần lượt là PV_MIN_KWP, PV_MAX_KWP, DC_AC_PCT, nhập tỷ lệ dạng số như 110).</small>
+        <small>Nhập theo tài liệu của model. Tỷ lệ dùng để ưu tiên khi bằng giá. Không đặt vượt trần PV trong bảng HDT. Lưu trên trình duyệt này. Đặt lại để dùng dữ liệu chung từ THIET_BI nếu có (M–O lần lượt là PV_MIN_KWP, PV_MAX_KWP, DC_AC_PCT, nhập tỷ lệ dạng số như 110).</small>
         <div class="row"><button>Lưu giới hạn</button><button type="button" id="pvClear">Đặt lại</button></div>
         <p id="pvNote" role="status"></p>
       </form>
@@ -347,9 +347,9 @@
     </div>
     <p id="feedback" role="status"></p>
   </dialog>
-  <script src="js/mau-hdt.js?v=68"></script>
-  <script src="js/tep-hdt.js?v=68"></script>
-  <script src="js/xuat-hdt.js?v=68"></script>
-  <script src="js/tai-chinh.js?v=68"></script>
-  <script src="js/bao-gia-nhanh.js?v=68"></script>
+  <script src="js/mau-hdt.js?v=69"></script>
+  <script src="js/tep-hdt.js?v=69"></script>
+  <script src="js/xuat-hdt.js?v=69"></script>
+  <script src="js/tai-chinh.js?v=69"></script>
+  <script src="js/bao-gia-nhanh.js?v=69"></script>
 </html>
