@@ -445,3 +445,33 @@ header button { font-size:14px; color:#075478 }
   .heading h1 { font-size:16px }
   header button { padding:6px }
 }
+
+#home {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  text-decoration:none;
+  margin-right:6px;
+}
+#home b {
+  display:grid;
+  place-items:center;
+  min-height:44px;
+  padding:0 10px;
+  font-size:14px;
+  background:white;
+  border:1px solid #cbdbe3;
+  border-radius:9px;
+  white-space:nowrap;
+}
+#home:hover b { border-color:#0081b3 }
+@media(max-width:600px) {
+  #home img { display:none }
+  #home { margin:0 }
+  #home b { font-size:13px; padding:0 6px }
+}
+@media(max-width:370px) {
+  header { flex-wrap:wrap }
+  .heading { order:-1; width:100%; display:flex; align-items:center; justify-content:space-between }
+  #home { margin-right:auto }
+}
