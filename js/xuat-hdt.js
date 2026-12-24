@@ -102,7 +102,7 @@ const HDT = (() => {
       ) &&
       (!v("bat") || v("nb") > 0)
     );
-    $("issue").textContent = valid ? "Lập báo giá HDT" : "Xem và xuất bản nháp";
+    $("issue").textContent = demo ? "Xem mẫu · Không xuất file" : valid ? "Lập báo giá HDT" : "Xem bản nháp";
     return values;
   }
   const widths = [58, 176, 484, 80, 74, 154, 166, 172];
@@ -250,7 +250,9 @@ const HDT = (() => {
     }
     for (const [key, id] of Object.entries(fields))
       $(key).value = active[id] || "";
-    $("feedback").textContent = "";
+    const canExport = String(active.A4).endsWith("•    DỰ TOÁN") && Number.isFinite(active.G24);
+    for (const id of ["pdf", "xlsx", "png"]) $(id).disabled = !canExport;
+    $("feedback").textContent = canExport ? "" : "Chỉ xem trước. Cần giá HDT và cấu hình hợp lệ để xuất file.";
     $("editor").showModal();
     $("editor").scrollTop = 0;
     draw(active);

@@ -4,37 +4,42 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>HDT SOLAR · Báo giá nhanh</title>
-  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=65" />
+  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=66" />
   <header>
     <a href="./" target="_top" id="home"
       ><img src="anh/logo-hdt.png" alt="HDT SOLAR"
     /></a>
-    <h1>Báo giá nhanh</h1>
-    <span id="source">Giá minh họa</span>
+    <div class="heading">
+      <h1>Báo giá nhanh</h1>
+      <span id="source" role="status">Đang kết nối…</span>
+    </div>
+    <button id="archiveOpen" aria-label="Lịch sử báo giá">Lịch sử</button>
+    <button id="settingsOpen" aria-label="Cài đặt" title="Cài đặt">⚙</button>
   </header>
-  <article style="margin-bottom: 14px">
-    <section>
-      <div class="row" style="flex-wrap: wrap">
-        <a
+  <p id="notice" role="alert" hidden></p>
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <div class="row">
+      <h2 id="settingsTitle">Cài đặt bảng giá</h2>
+      <button id="settingsClose">Đóng</button>
+    </div>
+    <p id="status">Đang kết nối bảng giá HDT…</p>
+    <div class="sources">
+      <a
           class="cloud"
           id="cloud"
           target="_top"
           href="https://script.google.com/macros/s/AKfycbwI9Jxcbxo2wYPXvQkdHARD6Fr_DAz776zPZfNRe4taGlpXXSUfbzg9J-M32j4nU6As/exec"
-          >Mở bảng giá Google</a
+          >Kết nối Google Sheets</a
         >
         <button id="reload" hidden>Cập nhật Google Sheets</button>
         <button onclick="document.getElementById('excel').click()">
           Đọc Excel
         </button>
         <input type="file" hidden id="excel" accept=".xlsx" />
-        <a href="bao-gia-nhanh.html" id="demo" target="_top">Dùng thử</a>
+        <a href="bao-gia-nhanh.html?demo=1" id="demo" target="_top">Dùng thử với giá minh họa</a>
       </div>
-      <button class="link" id="archiveOpen">Lịch sử báo giá</button>
-      <p id="status" role="status">
-        Chọn nguồn dữ liệu HDT. Chế độ thử chỉ dùng giá minh họa.
-      </p>
-    </section>
-  </article>
+    <small>Đổi nguồn hoặc cập nhật giá sẽ xóa thông tin đang nhập và các phương án đang so sánh.</small>
+  </dialog>
   <main hidden>
     <article>
       <section>
@@ -324,9 +329,9 @@
     </div>
     <p id="feedback" role="status"></p>
   </dialog>
-  <script src="js/mau-hdt.js?v=65"></script>
-  <script src="js/tep-hdt.js?v=65"></script>
-  <script src="js/xuat-hdt.js?v=65"></script>
-  <script src="js/tai-chinh.js?v=65"></script>
-  <script src="js/bao-gia-nhanh.js?v=65"></script>
+  <script src="js/mau-hdt.js?v=66"></script>
+  <script src="js/tep-hdt.js?v=66"></script>
+  <script src="js/xuat-hdt.js?v=66"></script>
+  <script src="js/tai-chinh.js?v=66"></script>
+  <script src="js/bao-gia-nhanh.js?v=66"></script>
 </html>

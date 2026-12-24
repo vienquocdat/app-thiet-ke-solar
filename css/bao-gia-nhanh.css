@@ -428,3 +428,20 @@ input[hidden] {
   border-radius: 8px;
   color: #12334b;
 }
+
+.heading { margin-right:auto }
+.heading h1 { margin:0 }
+#source { background:none; padding:0; color:#905000 }
+#source.ready { color:#096757 }
+header button { font-size:14px; color:#075478 }
+#settingsOpen { width:44px; font-size:23px; line-height:1 }
+#settings { max-width:440px }
+.sources { display:grid; gap:10px; margin:16px 0 }
+.sources a { text-align:center; padding:12px; font-weight:650 }
+#notice { background:#fff1da; color:#793b06; padding:14px; border-radius:12px }
+@media(max-width:380px){
+  header { gap:5px }
+  header img { width:34px }
+  .heading h1 { font-size:16px }
+  header button { padding:6px }
+}

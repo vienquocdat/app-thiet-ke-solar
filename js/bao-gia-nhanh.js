@@ -8,7 +8,20 @@ const escapeText = (s) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
+function priceState(title, message = "", ready = false) {
+  $("source").textContent = title;
+  $("source").classList.toggle("ready", ready);
+  $("notice").hidden = !message;
+  $("notice").textContent = message;
+}
+function priceError(message) {
+  db = null;
+  document.querySelector("main").hidden = document.querySelector("footer").hidden = true;
+  $("status").textContent = message;
+  priceState("Chưa có giá", message + " Mở Cài đặt để thử lại hoặc đọc Excel.");
+}
 function start(label) {
+  $("settings").close();
   revision++;
   db = null;
   current = null;
@@ -16,7 +29,7 @@ function start(label) {
   list();
   document.querySelector("main").hidden = true;
   document.querySelector("footer").hidden = true;
-  $("source").textContent = label;
+  priceState("Đang tải " + label + "…");
   $("status").textContent = "Đang kiểm tra bảng dữ liệu…";
   return revision;
 }
@@ -127,7 +140,7 @@ function connect(data, label) {
       ? "Kiểm tra đơn giá THI_CONG. "
       : "") +
     (groups.some((r) => !Number.isFinite(r[2])) ? "Điền tỷ lệ CONG_GIA." : "");
-  $("source").textContent = label;
+
   $("stamp").textContent =
     label + " · Đọc lúc " + new Date().toLocaleTimeString("vi-VN");
   $("footnote").textContent = "Dự toán gồm VAT";
@@ -143,6 +156,11 @@ function connect(data, label) {
   document.querySelector("main").hidden = false;
   document.querySelector("footer").hidden = false;
   setup(phase);
+  if (!map.size) {
+    priceState("Thiếu giá", "Chưa có mã có giá hợp lệ. Kiểm tra bảng giá trong Cài đặt.");
+  } else {
+    priceState(label === "Google Sheets" ? "● Đã đồng bộ giá" : "● Excel nội bộ", "", true);
+  }
 }
 function setCatalog(p) {
   populate(
@@ -252,13 +270,12 @@ function loadCloud() {
       try {
         connect(data, "Google Sheets");
       } catch (e) {
-        $("status").textContent = e.message;
+        priceError(e.message);
       }
     })
     .withFailureHandler(() => {
       if (revision === version)
-        $("status").textContent =
-          "Không đọc được bảng. Kiểm tra mạng và tài khoản Google được chia sẻ file HDT.";
+        priceError("Không đọc được bảng. Kiểm tra mạng và tài khoản Google được chia sẻ file HDT.");
     })
     .docGia();
 }
@@ -370,7 +387,7 @@ document.getElementById("excel").onchange = async (e) => {
     const data = await readExcel(file);
     if (revision === v) connect(data, "Excel nội bộ");
   } catch (err) {
-    $("status").textContent = "Không đọc được file HDT v2. " + err.message;
+    if (revision === v) priceError("Không đọc được file HDT v2. " + err.message);
   }
   e.target.value = "";
 };
@@ -889,9 +906,16 @@ document.oninput = (e) => {
 };
 
 async function boot() {
+  $("settingsOpen").onclick = () => $("settings").showModal();
+  $("settingsClose").onclick = () => $("settings").close();
+  if (!cloud && location.hostname === "vienquocdat.github.io" &&
+      new URLSearchParams(location.search).get("demo") !== "1") {
+    location.replace($("cloud").href);
+    return;
+  }
   if (cloud) {
     $("home").href = "https://vienquocdat.github.io/app-thiet-ke-solar/";
-    $("demo").href = $("home").href + "bao-gia-nhanh.html";
+    $("demo").href = $("home").href + "bao-gia-nhanh.html?demo=1";
     $("cloud").hidden = true;
     $("reload").hidden = false;
     $("reload").onclick = loadCloud;
@@ -911,12 +935,13 @@ async function boot() {
     if (!revision) {
       document.querySelector("main").hidden = false;
       document.querySelector("footer").hidden = false;
+      priceState("Giá minh họa");
+      $("status").textContent = "Đang dùng giá minh họa. Kết nối Google Sheets hoặc đọc file Excel HDT để xuất báo giá.";
       setup(1);
     }
   }
 }
 HDT.init();
 boot().catch(() => {
-  $("status").textContent =
-    "Không tải được dữ liệu điện. Hãy mở app qua máy chủ web.";
+  priceError("Không tải được dữ liệu. Vui lòng kiểm tra kết nối.");
 });
