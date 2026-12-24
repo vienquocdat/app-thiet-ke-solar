@@ -845,7 +845,6 @@ function model(kw, bat, power, pv = production(kw, power)) {
   const after = grid.reduce((s, x) => s + x, 0);
   return {grid, clipped:pv.clipped, gross:pv.gross, rate:1-after/before, saving:(before-after)/12};
 }
-let acOptions = [];
 const annualGain = (a,b) => 12 * (a.saving - b.saving);
 function selectInverter(list) {
   const base = list[0];
@@ -856,7 +855,7 @@ function selectInverter(list) {
     const old = byPower.get(a.power);
     if (!old || a.sale < old.sale) byPower.set(a.power, a);
   }
-  acOptions = [...byPower.values()].sort((a,b) => a.power-b.power);
+  const acOptions = [...byPower.values()].sort((a,b) => a.power-b.power);
   if (!base.ok || v("goal") === 100) return base;
   const eligible = acOptions.filter(a => a.ok && Number.isFinite(a.sale));
   if (!eligible.length) return base;
@@ -865,40 +864,7 @@ function selectInverter(list) {
     return net > 0 || (net === 0 && a.sale < best.sale) ? a : best;
   });
 }
-function showInverters() {
-  $("compareAC").hidden = !acOptions.length;
-  const ref = acOptions.find(a => a.power === v("acBase")) || acOptions[0];
-  const years = v("horizon");
-  $("acBase").replaceChildren(...acOptions.map(a => new Option(num(a.power) + " kW", a.power, false, a === ref)));
-  $("acRows").innerHTML = acOptions.map(a => {
-    const delta = a.sale - ref.sale;
-    const gain = annualGain(a,ref);
-    const name = escapeText(a.name) + (a === ref ? " · Mốc" : "");
-    const status = a === chosen ? " · Đề xuất" : !a.ok && v("goal") !== 100 ? " · Dưới mục tiêu" : "";
-    let comparison = "";
-    if (a !== ref) {
-      comparison = Math.round(gain) === 0 ? "Tiền điện tương đương. " :
-        (gain > 0 ? "Tiết kiệm thêm " : "Tiền điện tăng ") + money(Math.round(Math.abs(gain))) + "/năm. ";
-      if (Number.isFinite(delta)) {
-        const net = years * gain - delta;
-        comparison += "Chênh giá " + money(delta) + ". " +
-          (years ? "Lợi ích ròng " + years + " năm " + money(Math.round(net)) + "." : "") +
-          (delta > 0 && gain > 0 && delta/gain <= 30 ? " Hoàn phần chênh sau khoảng " + num(Math.round(delta/gain*10)/10) + " năm." : "");
-      } else {
-        comparison += "Thiếu giá bán. " + (years ?
-          (gain >= 0 ? "Mức đáng trả thêm tối đa " : "Cần rẻ hơn ít nhất ") +
-          money(Math.round(years * Math.abs(gain))) + " trong " + years + " năm." : "");
-      }
-    }
-    return "<p><b>" + name + status + "</b><br>Giảm " + pct(a.rate) + " · Cắt đỉnh " +
-      num(Math.round(a.clipped*10)/10) + " kWh/năm<br>Giá biến tần " +
-      (Number.isFinite(a.sale) ? money(a.sale) : "chưa đủ dữ liệu") + "<br>" + comparison + "</p>";
-  }).join("");
-
-}
 function refresh() {
-  acOptions = [];
-  $("compareAC").hidden = true;
   $("light").textContent = "Ban ngày " + v("day") + "%";
   $("night").textContent = "Ban đêm " + (100 - v("day")) + "%";
   if (db && (!$("panel").options.length || !$("inv").options.length)) {
@@ -971,7 +937,7 @@ function refresh() {
           const total = lines.reduce((sum, [, value]) => sum + value, 0);
           const price = $("km").value !== "" && lines.every(([, x]) => Number.isFinite(x)) && total >= 0 ? total : Infinity;
           list.push({
-            name:inv.text, sale:lines[1][1] ?? Infinity, saving, clipped,
+            sale:lines[1][1] ?? Infinity, saving, clipped,
             n, price, assumed:range.assumed, distance: Math.abs(kw / power * 100 - range.ratio),
             rate,
             storage,
@@ -1009,7 +975,6 @@ function refresh() {
   calc();
 }
 function estimate(kw, bat) {
-  $("compareAC").hidden = true;
   $("report").hidden = true;
   $("months").textContent = "";
   if (!guided) return null;
@@ -1061,18 +1026,13 @@ function estimate(kw, bat) {
     "</p><p>" +
     goal +
     (out ? " Kiểm tra giới hạn mái hoặc tải dự phòng." : "") +
-    (v("backup") ? " Cần kiểm tra công suất cổng dự phòng và dòng xả pin." : " Lưới bù tải thiếu khi có điện.") +
-    " Cắt đỉnh ước tính " + num(Math.round(f.clipped*10)/10) + " kWh/năm (" + pct(f.clipped/f.gross) + ")." +
-    (same && chosen.assumed ? " PV tạm tính 100–130%." : "") +
-    (same && !Number.isFinite(chosen.price) ? " Chưa đủ dữ liệu để tối ưu tổng vốn." : "") +
-    (same && !Number.isFinite(chosen.sale) ? " Thiếu giá bán biến tần, chọn tạm theo công suất." :
-      same && chosen.ok && v("horizon") && v("goal") !== 100 && acOptions.length > 1 ?
-        " Đã so chi phí biến tần và tiền điện trong " + v("horizon") + " năm." : "") +
+    (v("backup") ? " Kiểm tra cổng dự phòng và dòng xả pin." : "") +
+    (same && !Number.isFinite(chosen.price) ? " Chưa đủ giá để tối ưu chi phí." : "") +
     "</p><small>Ước tính • Chưa xác minh kỹ thuật</small>" +
     (same ? "" : '<button id="restore">Dùng lại đề xuất</button>');
-  if (same) showInverters();
-  else $("restore").onclick = refresh;
+  if (!same) $("restore").onclick = refresh;
   $("months").innerHTML =
+    "<p>Cắt đỉnh ước tính " + num(Math.round(f.clipped*10)/10) + " kWh/năm (" + pct(f.clipped/f.gross) + ").</p>" +
     "<small>Điện lưới còn trả · Tỷ lệ giảm tiền</small>" +
     f.grid
       .map(
@@ -1103,13 +1063,21 @@ for (const id of ["summer", "winter", "summerKwh", "winterKwh"]) $(id).onfocus =
 document.oninput = (e) => {
   const x = e.target;
   if (x.closest("#settings")) return;
-  if (x.id === "acBase") return showInverters();
   if (x.closest("#seasonFields")) reading(x.id.replace("Kwh", ""), x.id.endsWith("Kwh"));
   if (x.closest("#needs") || ["panel", "group", "roof", "cab", "km", ...custom, "disc"].includes(x.id)) refresh();
   else calc();
 };
 
 async function boot() {
+  const preference = "hdt-inverter-years";
+  try {
+    const years = localStorage.getItem(preference);
+    if (["0","3","5","10"].includes(years)) $("horizon").value = years;
+  } catch {}
+  $("horizon").onchange = () => {
+    try { localStorage.setItem(preference, $("horizon").value); } catch {}
+    if (guided && !document.querySelector("main").hidden) refresh();
+  };
   $("settingsOpen").onclick = () => {
     $("pvSettings").hidden = document.querySelector("main").hidden || !$("inv").options.length;
     $("pvModel").replaceChildren(...Array.from($("inv").options, o => new Option(o.text, o.value)));

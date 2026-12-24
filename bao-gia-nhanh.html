@@ -19,7 +19,7 @@
   <p id="notice" role="alert" hidden></p>
   <dialog id="settings" aria-labelledby="settingsTitle">
     <div class="row">
-      <h2 id="settingsTitle">Cài đặt bảng giá</h2>
+      <h2 id="settingsTitle">Cài đặt</h2>
       <button id="settingsClose">Đóng</button>
     </div>
     <p id="status">Đang kết nối bảng giá HDT…</p>
@@ -39,6 +39,12 @@
         <a href="bao-gia-nhanh.html?demo=1" id="demo" target="_top">Dùng thử với giá minh họa</a>
       </div>
     <small>Đổi nguồn hoặc cập nhật giá sẽ xóa thông tin đang nhập và các phương án đang so sánh.</small>
+    <label>So chi phí biến tần và tiền điện trong<select id="horizon">
+              <option value="0">Ưu tiên vốn đầu tư thấp nhất</option>
+              <option value="3">3 năm</option>
+              <option value="5" selected>5 năm</option>
+              <option value="10">10 năm</option>
+            </select></label>
     <details id="pvSettings">
       <summary>Giới hạn dàn pin theo biến tần</summary>
       <form id="pvForm">
@@ -129,18 +135,6 @@
               placeholder="Chưa giới hạn"
           /></label>
           <div id="needResult" aria-live="polite"></div>
-          <details id="compareAC" hidden>
-            <summary>So sánh biến tần và chi phí</summary>
-            <label>Thời gian so sánh<select id="horizon">
-              <option value="0">Ưu tiên vốn đầu tư thấp nhất</option>
-              <option value="3">3 năm</option>
-              <option value="5" selected>5 năm</option>
-              <option value="10">10 năm</option>
-            </select></label>
-            <label>Mốc so sánh<select id="acBase"></select></label>
-            <div id="acRows"></div>
-            <small>Chênh lệch so với mốc đã chọn, cùng dàn pin, bộ lưu trữ và tủ. Mỗi cỡ lấy model có giá bán thấp nhất trong các model đủ điều kiện. Giả định giá điện và sản lượng không đổi, chưa tính lãi suất, bảo trì và suy hao.</small>
-          </details>
           <details>
             <summary>Điện từng tháng và cách tính</summary>
             <div id="months"></div>
@@ -369,5 +363,5 @@
   <script src="js/xuat-hdt.js?v=70"></script>
   <script src="js/tai-chinh.js?v=70"></script>
   <script src="js/buc-xa.js?v=72"></script>
-  <script src="js/bao-gia-nhanh.js?v=72"></script>
+  <script src="js/bao-gia-nhanh.js?v=73"></script>
 </html>
