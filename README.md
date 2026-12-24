@@ -39,3 +39,9 @@ Mở `bao-gia-nhanh.html` từ nút Báo giá nhanh. Trang tĩnh dùng dữ li�
 - TU_DIEN cần đúng pha, giá theo bộ và trạng thái Duyệt. Thiếu cặp Hybrid trong TUONG_THICH chỉ cho dự toán kèm cảnh báo. Khi có dòng tương thích cần đúng cặp mã, số bộ tối thiểu/tối đa và trạng thái Tương thích. Cặp có phụ kiện bắt buộc chưa được tính nên bị chặn.
 - Nhập tỷ lệ theo định dạng phần trăm của CONG_GIA, kể cả 0%. Đơn giá THI_CONG theo kWp và km một chiều. Giá chỉnh trực tiếp là giá bán trọn hạng mục.
 - Chỉ dùng nội bộ với người được phép xem vốn. Không đưa bảng giá, hồ sơ hoặc tài khoản lên GitHub. Chế độ khách xem chỉ ẩn thông tin trên giao diện.
+
+## Xuất báo giá HDT
+
+Chọn Lập báo giá HDT ở kết quả hoặc Xuất cạnh phương án so sánh. Khi thiếu giá, bản nháp không hiển thị tổng thanh toán. Chế độ thử luôn có nhãn minh họa. PDF một trang A4 và ảnh PNG lấy cùng bản xem trước. Excel có một trang tính, không mang theo bảng giá vốn. Đổi cấu hình trong app trước khi xuất để cập nhật đồng thời phần tóm tắt và chi tiết.
+
+Lưu trên máy dùng bộ nhớ trình duyệt theo địa chỉ trang. Lưu theo tài khoản dùng UserProperties riêng của Google Apps Script. Mỗi lần lưu cùng số báo giá sẽ cập nhật bản đó. Chưa ghi vào lịch sử chung Google Sheets. Tải bản sao nếu cần lưu hồ sơ lâu dài.

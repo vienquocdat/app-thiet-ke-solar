@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>HDT SOLAR · Báo giá nhanh</title>
-  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=63" />
+  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=64" />
   <header>
     <a href="./" target="_top" id="home"
       ><img src="anh/logo-hdt.png" alt="HDT SOLAR"
@@ -29,6 +29,7 @@
         <input type="file" hidden id="excel" accept=".xlsx" />
         <a href="bao-gia-nhanh.html" id="demo" target="_top">Dùng thử</a>
       </div>
+      <button class="link" id="archiveOpen">Lịch sử báo giá</button>
       <p id="status" role="status">
         Chọn nguồn dữ liệu HDT. Chế độ thử chỉ dùng giá minh họa.
       </p>
@@ -251,6 +252,7 @@
       <section>
         <button class="primary" id="save">Lưu để so sánh</button
         ><button class="link" id="show">Xem như khách hàng</button>
+        <button class="primary" id="issue" disabled>Lập báo giá HDT</button>
         <div id="saved"></div>
         <p id="msg" role="status"></p>
       </section>
@@ -271,6 +273,59 @@
     </p>
     <div id="cards"></div>
   </dialog>
-  <script src="js/tai-chinh.js?v=63"></script>
-  <script src="js/bao-gia-nhanh.js?v=63"></script>
+  <dialog id="archive">
+    <div class="row">
+      <h2>Lịch sử báo giá</h2>
+      <button id="archiveClose">Đóng</button>
+    </div>
+    <p id="locationNote"></p>
+    <button id="readAccount" hidden>Xem bản lưu theo tài khoản Google</button>
+    <div id="records"></div>
+  </dialog>
+  <dialog id="editor">
+    <div class="row">
+      <h2>Báo giá HDT SOLAR</h2>
+      <button id="editorClose">Đóng</button>
+    </div>
+    <div class="pair">
+      <label>Khách hàng<input id="client" maxlength="100" /></label
+      ><label>Liên hệ<input id="contact" maxlength="50" /></label>
+    </div>
+    <label>Địa chỉ lắp đặt<input id="site" maxlength="200" /></label>
+    <details id="specs">
+      <summary>Hãng và quy cách từng hạng mục</summary>
+      <p>
+        Dòng đầu in đậm. Từ dòng thứ hai, nội dung in nghiêng. Chỉ sửa mô tả, số
+        lượng và giá lấy từ cấu hình.
+      </p>
+    </details>
+    <details>
+      <summary>Thi công và thanh toán</summary>
+      <label>Hiệu lực báo giá<input id="validFor" maxlength="100" /></label
+      ><label
+        >Tài khoản / Ngân hàng<input id="account" maxlength="160"
+      /></label>
+      <label>Thời gian thi công<input id="duration" maxlength="60" /></label>
+      <label>Ghi chú khung giàn<input id="note" maxlength="120" /></label>
+      <label>Thanh toán<input id="terms" maxlength="250" /></label>
+      <label
+        >Tư vấn viên và điện thoại<input id="advisor" maxlength="100"
+      /></label>
+    </details>
+    <div class="row">
+      <button id="pdf">PDF</button><button id="xlsx">Excel</button
+      ><button id="png">Ảnh PNG</button>
+    </div>
+    <canvas id="paper" aria-label="Bản xem trước báo giá HDT"></canvas>
+    <div class="row">
+      <button id="saveDevice">Lưu trên máy</button
+      ><button id="saveAccount" hidden>Lưu theo tài khoản</button>
+    </div>
+    <p id="feedback" role="status"></p>
+  </dialog>
+  <script src="js/mau-hdt.js?v=64"></script>
+  <script src="js/tep-hdt.js?v=64"></script>
+  <script src="js/xuat-hdt.js?v=64"></script>
+  <script src="js/tai-chinh.js?v=64"></script>
+  <script src="js/bao-gia-nhanh.js?v=64"></script>
 </html>

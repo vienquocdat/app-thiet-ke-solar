@@ -391,3 +391,40 @@ button:disabled {
 input[hidden] {
   display: none !important;
 }
+#editor {
+  width: min(96%, 860px);
+  max-height: 94dvh;
+}
+#editor .row {
+  flex-wrap: wrap;
+}
+#editor .row:not(:first-child) button {
+  flex: 1;
+  background: #075582;
+  color: white;
+  font-weight: 600;
+}
+#paper {
+  width: 100%;
+  display: block;
+  margin: 10px auto;
+  border: 1px solid #cad6e1;
+}
+#records button {
+  width: 100%;
+  text-align: left;
+  margin-top: 10px;
+  font-size: 14px;
+}
+#saved .row {
+  flex-wrap: wrap;
+}
+#specs textarea {
+  display: block;
+  width: 100%;
+  font: 16px/1.45 system-ui;
+  padding: 8px;
+  border: 1px solid #cbdbe3;
+  border-radius: 8px;
+  color: #12334b;
+}

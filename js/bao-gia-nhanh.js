@@ -92,7 +92,13 @@ function connect(data, label) {
   }
   const codes = [...map.values()].map((x) => x.d);
   const labels = [...new Set(groups.map((r) => r[0]))];
-  db = { map, groups, cabinets, pairs, services, codes };
+  const org = Object.fromEntries(
+    (data.DOANH_NGHIEP || [])
+      .slice(1)
+      .filter((r) => r[0])
+      .map((r) => [r[0], r[1]]),
+  );
+  db = { map, groups, cabinets, pairs, services, codes, org };
   const choices = (type, col) =>
     codes
       .filter((d) => d[1] === type && positive(d[col]))
@@ -320,6 +326,7 @@ async function readExcel(file) {
         "THI_CONG",
         "TUONG_THICH",
         "CAU_HINH",
+        "DOANH_NGHIEP",
       ].includes(name)
     )
       continue;
@@ -530,8 +537,10 @@ function calc() {
         issues.join(" • ") +
         "</p>"
       : "Kiểm tra số lượng, quãng đường, giá bán và chiết khấu.";
+  const quote = HDT.capture(lines, valid, q, kw, k, b, sum);
   current = valid
     ? {
+        quote,
         sum,
         desc,
         forecast,
@@ -560,7 +569,9 @@ function list() {
           "</b><small>" +
           a.desc +
           (a.forecast ? " · " + a.forecast : "") +
-          '</small></div><button data-remove="' +
+          '</small></div><button data-print="' +
+          i +
+          '">Xuất</button><button data-remove="' +
           i +
           '">Xóa</button></div>',
       )
@@ -606,6 +617,7 @@ document.onclick = (e) => {
     $("qty").value = Math.min(200, Math.max(1, v("qty") + Number(t.n)));
     calc();
   }
+  if (t.print != null) HDT.open(saved[t.print].quote);
   if (t.remove != null) {
     saved.splice(+t.remove, 1);
     list();
@@ -677,7 +689,7 @@ function refresh() {
         "";
     $("report").hidden = true;
     $("total").textContent = $("bottom").textContent = "Chưa có giá";
-    $("save").disabled = $("show").disabled = true;
+    $("issue").disabled = $("save").disabled = $("show").disabled = true;
     current = null;
     chosen = demand = null;
     return;
@@ -900,6 +912,7 @@ async function boot() {
     }
   }
 }
+HDT.init();
 boot().catch(() => {
   $("status").textContent =
     "Không tải được dữ liệu điện. Hãy mở app qua máy chủ web.";
