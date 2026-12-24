@@ -49,25 +49,46 @@ function connect(data, label) {
   const pairs = read("TUONG_THICH", "Mã biến tần");
   const map = new Map();
   const expiry = data.CAU_HINH?.find((r) => r[0] === "Thời hạn giá nhập")?.[1];
+  const enabledColumn = data.THIET_BI[0][11] === "Sử dụng";
+  const today = Math.floor((Date.now() + 7 * 3600000) / 86400000) + 25569;
+  const byCode = new Map();
+  for (const row of price) {
+    if (!byCode.has(row[0])) byCode.set(row[0], []);
+    byCode.get(row[0]).push(row);
+  }
+  let tiers = 0;
   for (const d of devices) {
-    const p = single(price.filter((r) => r[0] === d[0] && r[6] === "Duyệt"));
+    // Bảng Excel cũ chưa có cột L, giữ trạng thái ngừng dùng trong J.
+    if (
+      d[9] === "Ngừng dùng" ||
+      (enabledColumn && ![true, 1, "1", "TRUE"].includes(d[11]))
+    )
+      continue;
+    const rows = byCode.get(d[0]) || [];
+    const approved = rows.filter((r) => r[6] === "Duyệt");
+    let p = single(approved);
+    if (!p && approved.length === 0 && rows.length === 1) {
+      const row = rows[0];
+      const automatic =
+        (d[0].startsWith("DAT-") && row[3] === "H • Gồm VAT") ||
+        (d[1] === "Tấm pin" && row[3] === "Đồng giá / tấm");
+      if (automatic && (!row[6] || row[6] === "Chờ duyệt")) p = row;
+    }
+    if (!p && rows.length > 1) tiers++;
+    if (!positive(p?.[4]) || p[7] !== d[1]) continue;
     const period = single(
       source.filter((r) => r[0] === String(d[0]).split("-")[0]),
     )?.[4];
-    if (!period || !positive(p?.[4]) || p[7] !== d[1] || d[9] !== "Đã xác minh")
-      continue;
-    if (expiry !== undefined && expiry !== "" && expiry !== null) {
-      const today = Math.floor((Date.now() + 7 * 3600000) / 86400000) + 25569;
-      if (
-        !positive(expiry) ||
-        !positive(period) ||
-        period > today ||
-        today - period >= expiry
-      )
-        continue;
-    }
+    const age =
+      !positive(period) || period > today
+        ? "Chưa xác nhận ngày giá"
+        : positive(expiry) && today - period >= expiry
+          ? "Giá đã quá hạn"
+          : !positive(expiry)
+            ? "Chưa đặt hạn giá"
+            : "";
     if (map.has(d[0])) throw Error("Trùng mã thiết bị " + d[0]);
-    map.set(d[0], { d, cost: p[4] });
+    map.set(d[0], { d, cost: p[4], age });
   }
   const codes = [...map.values()].map((x) => x.d);
   const labels = [...new Set(groups.map((r) => r[0]))];
@@ -89,10 +110,10 @@ function connect(data, label) {
     price.length +
     " dòng giá · " +
     map.size +
-    " thiết bị đủ điều kiện. " +
-    (map.size
-      ? ""
-      : "Cần xác nhận kỳ giá ở NGUON!E, chọn đúng một giá Duyệt ở GIA_NHAP!G và Đã xác minh ở THIET_BI!J. ") +
+    " mã có giá dùng để dự toán. " +
+    (tiers
+      ? tiers + " mã nhiều mức cần chọn một dòng Duyệt tại GIA_NHAP cột G. "
+      : "") +
     (cabinets.length ? "" : "Chưa có tủ được duyệt. ") +
     (services.some((r) => !positive(r[3]))
       ? "Kiểm tra đơn giá THI_CONG. "
@@ -102,7 +123,8 @@ function connect(data, label) {
   $("stamp").textContent =
     label + " · Đọc lúc " + new Date().toLocaleTimeString("vi-VN");
   $("footnote").textContent = "Dự toán gồm VAT";
-  $("customer").textContent = "Dự toán • Cần kiểm tra thiết kế trước khi chốt.";
+  $("customer").textContent =
+    "Dự toán sơ bộ • Cần xác nhận lại giá và kỹ thuật trước khi chốt.";
   for (const id of [...custom, "disc", "km"]) $(id).value = "";
   $("usage").textContent = "";
   $("peak").value = "";
@@ -134,13 +156,15 @@ function setCatalog(p) {
   $("bat").value = "0";
   refresh();
 }
+// Cặp chưa có tài liệu chỉ dùng dự toán. Không gợi ý cặp bị loại.
 function pairOK(inv, bat, n) {
   if (!bat.dataset.key) return true;
-  const match = single(
-    db.pairs.filter(
-      (r) => r[0] === inv.dataset.key && r[1] === bat.dataset.key,
-    ),
+  const matches = db.pairs.filter(
+    (r) => r[0] === inv.dataset.key && r[1] === bat.dataset.key,
   );
+  if (db.map.get(inv.dataset.key)?.d[5] !== "Hybrid") return false;
+  if (!matches.length) return true;
+  const match = single(matches);
   return (
     match?.[6] === "Tương thích" &&
     positive(match[2]) &&
@@ -160,7 +184,7 @@ function realLines(q, kw, issues) {
     )?.[2];
     if (!positive(cost) || !Number.isFinite(rate) || rate < 0) {
       issues.push("Kiểm tra giá và tỷ lệ " + key);
-      return 0;
+      return null;
     }
     const value = Math.round(cost * amount * (1 + rate));
     if (edit) $(edit).placeholder = num(value);
@@ -416,6 +440,24 @@ function calc() {
       ? "Kiểm tra lại tỷ lệ dàn pin và biến tần. "
       : "") +
     "Chưa kiểm tra chuỗi pin, tải và tương thích.";
+  if (db) {
+    const entries = ["panel", "inv", "bat"]
+      .map((id) => db.map.get(selected(id)))
+      .filter(Boolean);
+    const notes = [...new Set(entries.map((e) => e.age).filter(Boolean))];
+    if (entries.some((e) => e.d[9] !== "Đã xác minh"))
+      notes.push("Thông số chưa xác minh");
+    if (
+      v("bat") &&
+      !db.pairs.some(
+        (r) => r[0] === selected("inv") && r[1] === selected("bat"),
+      )
+    )
+      notes.push("Chưa xác nhận cặp biến tần và pin");
+    if (notes.length)
+      $("warn").textContent =
+        "Dự toán sơ bộ · " + notes.join(" · ") + ". " + $("warn").textContent;
+  }
   const cost = (x) => Math.round(x * 1000 * scale),
     override = (id, x) => {
       $(id).placeholder = num(cost(x));
@@ -473,7 +515,20 @@ function calc() {
         )
         .join("")
     : issues.length
-      ? issues.join(" • ")
+      ? lines
+          .filter(([, x]) => x !== null && x > 0)
+          .map(
+            ([name, x]) =>
+              '<div class="row"><span>' +
+              name +
+              "</span><b>" +
+              money(x) +
+              "</b></div>",
+          )
+          .join("") +
+        "<p>Chưa thể tính tổng. " +
+        issues.join(" • ") +
+        "</p>"
       : "Kiểm tra số lượng, quãng đường, giá bán và chiết khấu.";
   current = valid
     ? {
@@ -613,7 +668,7 @@ function refresh() {
   $("night").textContent = "Ban đêm " + (100 - v("day")) + "%";
   if (db && (!$("panel").options.length || !$("inv").options.length)) {
     $("lines").textContent = $("needResult").textContent =
-      "Cần tấm pin và biến tần đã duyệt đúng số pha. Kiểm tra nguồn, giá, công suất và trạng thái kỹ thuật.";
+      "Cần tấm pin và biến tần đúng pha có giá. Kiểm tra Sử dụng ở THIET_BI cột L, công suất và mức mua.";
     $("kw").textContent =
       $("summary").textContent =
       $("warn").textContent =
