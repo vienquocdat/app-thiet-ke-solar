@@ -555,7 +555,6 @@ function calc() {
   $("warn").textContent =
     (!db && phase === 3 ? "Bản thử chưa ghép pin cho hệ 3 pha. " : "") +
     (range.defaultMin ? "Trần PV theo bảng HDT " + num(range.max) + " kWp. Mức tối thiểu 100% do app giả định. " : range.invalid ? "Kiểm tra thông số PV trong bảng HDT. " : range.assumed ? "Tạm tính DC/AC 100–130%, chưa có giới hạn riêng. " : "PV theo cài đặt " + num(range.min) + "–" + num(range.max) + " kWp. ") +
-    (kw > k * 1.3 ? "Mô phỏng chưa trừ tổn thất do giới hạn công suất biến tần. " : "") +
     (outside(kw, range)
       ? "Kiểm tra lại tỷ lệ dàn pin và biến tần. "
       : "") +
@@ -813,9 +812,27 @@ function units(cash) {
   }
   return n;
 }
-function model(kw, bat) {
+// Keep the app's monthly yield. Hourly data supplies only the fraction above AC capacity.
+function production(kw, power) {
+  let clipped = 0, gross = 0;
+  const threshold = 1000 * power / (kw * 0.8);
+  const monthly = TaiChinh.sanLuongThang(kw, sun, 0.8).map((kwh, i) => {
+    const {bins, energy} = hdtGTI[i];
+    let excess = 0;
+    for (const [w,h] of bins) {
+      if (w <= threshold) break;
+      excess += (w - threshold) * h;
+    }
+    const loss = kwh * excess / energy;
+    gross += kwh;
+    clipped += loss;
+    return kwh - loss;
+  });
+  return {monthly, clipped, gross};
+}
+function model(kw, bat, power, pv = production(kw, power)) {
   const { day, load, before } = demand;
-  const grid = TaiChinh.sanLuongThang(kw, sun, 0.8).map((prod, i) =>
+  const grid = pv.monthly.map((prod, i) =>
     TaiChinh.tienDien(
       Math.max(
         0,
@@ -826,9 +843,62 @@ function model(kw, bat) {
     ),
   );
   const after = grid.reduce((s, x) => s + x, 0);
-  return { grid, rate: 1 - after / before, saving: (before - after) / 12 };
+  return {grid, clipped:pv.clipped, gross:pv.gross, rate:1-after/before, saving:(before-after)/12};
+}
+let acOptions = [];
+const annualGain = (a,b) => 12 * (a.saving - b.saving);
+function selectInverter(list) {
+  const base = list[0];
+  if (!base) return null;
+  const byPower = new Map();
+  for (const a of list) {
+    if (a.n !== base.n || a.bat !== base.bat || a.count !== base.count) continue;
+    const old = byPower.get(a.power);
+    if (!old || a.sale < old.sale) byPower.set(a.power, a);
+  }
+  acOptions = [...byPower.values()].sort((a,b) => a.power-b.power);
+  if (!base.ok || v("goal") === 100) return base;
+  const eligible = acOptions.filter(a => a.ok && Number.isFinite(a.sale));
+  if (!eligible.length) return base;
+  return eligible.reduce((best,a) => {
+    const net = annualGain(a,best) * v("horizon") - (a.sale - best.sale);
+    return net > 0 || (net === 0 && a.sale < best.sale) ? a : best;
+  });
+}
+function showInverters() {
+  $("compareAC").hidden = !acOptions.length;
+  const ref = acOptions.find(a => a.power === v("acBase")) || acOptions[0];
+  const years = v("horizon");
+  $("acBase").replaceChildren(...acOptions.map(a => new Option(num(a.power) + " kW", a.power, false, a === ref)));
+  $("acRows").innerHTML = acOptions.map(a => {
+    const delta = a.sale - ref.sale;
+    const gain = annualGain(a,ref);
+    const name = escapeText(a.name) + (a === ref ? " · Mốc" : "");
+    const status = a === chosen ? " · Đề xuất" : !a.ok && v("goal") !== 100 ? " · Dưới mục tiêu" : "";
+    let comparison = "";
+    if (a !== ref) {
+      comparison = Math.round(gain) === 0 ? "Tiền điện tương đương. " :
+        (gain > 0 ? "Tiết kiệm thêm " : "Tiền điện tăng ") + money(Math.round(Math.abs(gain))) + "/năm. ";
+      if (Number.isFinite(delta)) {
+        const net = years * gain - delta;
+        comparison += "Chênh giá " + money(delta) + ". " +
+          (years ? "Lợi ích ròng " + years + " năm " + money(Math.round(net)) + "." : "") +
+          (delta > 0 && gain > 0 && delta/gain <= 30 ? " Hoàn phần chênh sau khoảng " + num(Math.round(delta/gain*10)/10) + " năm." : "");
+      } else {
+        comparison += "Thiếu giá bán. " + (years ?
+          (gain >= 0 ? "Mức đáng trả thêm tối đa " : "Cần rẻ hơn ít nhất ") +
+          money(Math.round(years * Math.abs(gain))) + " trong " + years + " năm." : "");
+      }
+    }
+    return "<p><b>" + name + status + "</b><br>Giảm " + pct(a.rate) + " · Cắt đỉnh " +
+      num(Math.round(a.clipped*10)/10) + " kWh/năm<br>Giá biến tần " +
+      (Number.isFinite(a.sale) ? money(a.sale) : "chưa đủ dữ liệu") + "<br>" + comparison + "</p>";
+  }).join("");
+
 }
 function refresh() {
+  acOptions = [];
+  $("compareAC").hidden = true;
   $("light").textContent = "Ban ngày " + v("day") + "%";
   $("night").textContent = "Ban đêm " + (100 - v("day")) + "%";
   if (db && (!$("panel").options.length || !$("inv").options.length)) {
@@ -874,7 +944,7 @@ function refresh() {
     before: 6 * (hot.amount + cold.amount),
     cost: months.map(r => r.amount),
   };
-  const rates = new Map();
+  const rates = new Map(), yields = new Map();
   const list = [],
     target = v("goal") / 100;
   for (const inv of $("inv").options) {
@@ -893,13 +963,15 @@ function refresh() {
         const maxCount = cap ? Math.min(10, pair?.[3] || 2) : 1;
         for (let count = 1; count <= maxCount; count++) {
           if (db && !pairOK(inv, bat, count)) continue;
-          const storage = cap * count, key = n + "/" + storage;
-          if (!rates.has(key)) rates.set(key, model(kw, storage).rate);
-          const rate = rates.get(key);
+          const storage = cap * count, group = n + "/" + power, key = group + "/" + storage;
+          if (!yields.has(group)) yields.set(group, production(kw,power));
+          if (!rates.has(key)) rates.set(key, model(kw,storage,power,yields.get(group)));
+          const {rate,saving,clipped} = rates.get(key);
           const lines = quoteLines(n, kw, inv, bat, count, [], true);
           const total = lines.reduce((sum, [, value]) => sum + value, 0);
-          const price = lines.every(([, x]) => Number.isFinite(x)) && total >= 0 ? total : Infinity;
+          const price = $("km").value !== "" && lines.every(([, x]) => Number.isFinite(x)) && total >= 0 ? total : Infinity;
           list.push({
+            name:inv.text, sale:lines[1][1] ?? Infinity, saving, clipped,
             n, price, assumed:range.assumed, distance: Math.abs(kw / power * 100 - range.ratio),
             rate,
             storage,
@@ -918,12 +990,13 @@ function refresh() {
       Number(b.ok) - Number(a.ok) ||
       (!a.ok ? b.rate - a.rate : 0) ||
       a.price - b.price ||
-      a.distance - b.distance ||
       a.storage - b.storage ||
       a.n - b.n ||
-      a.power - b.power,
+      a.power - b.power ||
+      a.sale - b.sale ||
+      a.distance - b.distance,
   );
-  chosen = list[0];
+  chosen = selectInverter(list);
   if (!chosen) {
     reason =
       "Chưa có bộ phù hợp tải và giới hạn mái trong danh mục. Kiểm tra lại hoặc chuyển sang tự chọn.";
@@ -936,6 +1009,7 @@ function refresh() {
   calc();
 }
 function estimate(kw, bat) {
+  $("compareAC").hidden = true;
   $("report").hidden = true;
   $("months").textContent = "";
   if (!guided) return null;
@@ -951,7 +1025,7 @@ function estimate(kw, bat) {
     $("needResult").textContent = "Kiểm tra số lượng thiết bị.";
     return null;
   }
-  const f = model(kw, bat),
+  const f = model(kw, bat, +$("inv").selectedOptions[0].dataset.kw),
     same =
       chosen.n === v("qty") &&
       chosen.inv === $("inv").value &&
@@ -988,12 +1062,16 @@ function estimate(kw, bat) {
     goal +
     (out ? " Kiểm tra giới hạn mái hoặc tải dự phòng." : "") +
     (v("backup") ? " Cần kiểm tra công suất cổng dự phòng và dòng xả pin." : " Lưới bù tải thiếu khi có điện.") +
-    (kw > +$("inv").selectedOptions[0].dataset.kw * 1.3 ? " Chưa tính cắt đỉnh công suất." : "") +
+    " Cắt đỉnh ước tính " + num(Math.round(f.clipped*10)/10) + " kWh/năm (" + pct(f.clipped/f.gross) + ")." +
     (same && chosen.assumed ? " PV tạm tính 100–130%." : "") +
-    (same && !Number.isFinite(chosen.price) ? " Thiếu đơn giá, chưa tối ưu được chi phí." : "") +
+    (same && !Number.isFinite(chosen.price) ? " Chưa đủ dữ liệu để tối ưu tổng vốn." : "") +
+    (same && !Number.isFinite(chosen.sale) ? " Thiếu giá bán biến tần, chọn tạm theo công suất." :
+      same && chosen.ok && v("horizon") && v("goal") !== 100 && acOptions.length > 1 ?
+        " Đã so chi phí biến tần và tiền điện trong " + v("horizon") + " năm." : "") +
     "</p><small>Ước tính • Chưa xác minh kỹ thuật</small>" +
     (same ? "" : '<button id="restore">Dùng lại đề xuất</button>');
-  if (!same) $("restore").onclick = refresh;
+  if (same) showInverters();
+  else $("restore").onclick = refresh;
   $("months").innerHTML =
     "<small>Điện lưới còn trả · Tỷ lệ giảm tiền</small>" +
     f.grid
@@ -1025,8 +1103,9 @@ for (const id of ["summer", "winter", "summerKwh", "winterKwh"]) $(id).onfocus =
 document.oninput = (e) => {
   const x = e.target;
   if (x.closest("#settings")) return;
+  if (x.id === "acBase") return showInverters();
   if (x.closest("#seasonFields")) reading(x.id.replace("Kwh", ""), x.id.endsWith("Kwh"));
-  if (x.closest("#needs") || ["panel", "group", "roof", "cab", ...custom, "disc"].includes(x.id)) refresh();
+  if (x.closest("#needs") || ["panel", "group", "roof", "cab", "km", ...custom, "disc"].includes(x.id)) refresh();
   else calc();
 };
 

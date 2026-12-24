@@ -129,6 +129,18 @@
               placeholder="Chưa giới hạn"
           /></label>
           <div id="needResult" aria-live="polite"></div>
+          <details id="compareAC" hidden>
+            <summary>So sánh biến tần và chi phí</summary>
+            <label>Thời gian so sánh<select id="horizon">
+              <option value="0">Ưu tiên vốn đầu tư thấp nhất</option>
+              <option value="3">3 năm</option>
+              <option value="5" selected>5 năm</option>
+              <option value="10">10 năm</option>
+            </select></label>
+            <label>Mốc so sánh<select id="acBase"></select></label>
+            <div id="acRows"></div>
+            <small>Chênh lệch so với mốc đã chọn, cùng dàn pin, bộ lưu trữ và tủ. Mỗi cỡ lấy model có giá bán thấp nhất trong các model đủ điều kiện. Giả định giá điện và sản lượng không đổi, chưa tính lãi suất, bảo trì và suy hao.</small>
+          </details>
           <details>
             <summary>Điện từng tháng và cách tính</summary>
             <div id="months"></div>
@@ -139,7 +151,12 @@
               trung bình, chưa xét bóng đổ, không bán điện dư.
             </p>
             <p>
-              Với tấm và tủ đã chọn, ưu tiên tổng giá thấp nhất đạt mục tiêu năm.
+              Ước tính cắt đỉnh theo tỷ lệ bức xạ vượt ngưỡng AC sau hệ số 80%, rồi trừ phần này khỏi sản lượng từng tháng trước khi tính tự dùng. Chưa xét khả năng sạc trực tiếp phần vượt ngưỡng vào pin DC hay đỉnh ngắn dưới một giờ.
+              Dữ liệu bức xạ theo giờ đã tổng hợp từ <a href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener">Open-Meteo / ERA5</a>
+              (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), Thanh Hóa 2022–2024, mái hướng nam nghiêng 15°.
+            </p>
+            <p>
+              Với tấm và tủ đã chọn, tìm cấu hình ít vốn nhất đạt mục tiêu năm rồi so chi phí biến tần trừ tiền điện tiết kiệm trong kỳ đã chọn, giữ nguyên số tấm và bộ lưu trữ. Khi thiếu tổng giá, ưu tiên ít lưu trữ, ít tấm rồi cỡ biến tần nhỏ.
               Nếu không đạt, chọn mức giảm cao nhất. Dùng giới hạn PV từng model
               hoặc tạm tính 100–130% khi thiếu thông số. Chỉ khi cần dự phòng
               mới yêu cầu pin và biến tần từ 125% tải. Thử đến 2 bộ pin khi
@@ -351,5 +368,6 @@
   <script src="js/tep-hdt.js?v=70"></script>
   <script src="js/xuat-hdt.js?v=70"></script>
   <script src="js/tai-chinh.js?v=70"></script>
-  <script src="js/bao-gia-nhanh.js?v=71"></script>
+  <script src="js/buc-xa.js?v=72"></script>
+  <script src="js/bao-gia-nhanh.js?v=72"></script>
 </html>
