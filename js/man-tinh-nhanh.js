@@ -48,7 +48,7 @@ const ManTinhNhanh = (() => {
       hieuSuatPin: await cfg('hieuSuatPinLuuTruPhanTram'),
       dcAcMax: await cfg('dcAcMax'),
       bt1Pha: await cfg('bienTan1PhaToiDaKW'),
-      coBienTan: coGT(coBT) ? String(coBT).split(/[;\s]+/).map(TI.docSo).filter(x => SO(x) && x > 0).sort((a, b) => a - b) : [],
+      coBienTan: coGT(coBT) ? String(coBT).split(/[;\s]+/).map(TI.docSo).filter(x => SO(x) && x >= 5).sort((a, b) => a - b) : [],
       huong: Object.fromEntries(await Promise.all(HUONG.map(async h => [h.ma, await cfg(h.cauHinh)]))),
     };
   }
@@ -155,7 +155,7 @@ const ManTinhNhanh = (() => {
       const dod = coDoD ? nc.doXaSau / 100 : 1;
       const buoc = SO(nc.buocPin) && nc.buocPin > 0 ? nc.buocPin : 1;
       const lenBuoc = (x) => Math.ceil(x / buoc - 1e-9) * buoc;
-      const min = SO(nc.pinMin) && nc.pinMin > 0 ? lenBuoc(nc.pinMin) : 0;
+      const min = lenBuoc(Math.max(10, SO(nc.pinMin) ? nc.pinMin : 0));
       const can = demNgay / dod;
       const kWh = Math.max(lenBuoc(can), min);
       pin = { can, kWh, dungDuoc: kWh * dod, coDoD, dod, buoc, min };

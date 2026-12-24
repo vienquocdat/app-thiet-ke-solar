@@ -58,6 +58,8 @@ function connect(data, label) {
   }
   let tiers = 0;
   for (const d of devices) {
+    if (d[1] === "Biến tần" && !(d[7] >= 5)) continue;
+    if (d[1] === "Pin lưu trữ" && !(d[8] >= 10)) continue;
     // Bảng Excel cũ chưa có cột L, giữ trạng thái ngừng dùng trong J.
     if (
       d[9] === "Ngừng dùng" ||
@@ -390,6 +392,7 @@ function setup(p) {
     p === 1
       ? [
           [8, "GoodWe GW8000-ES-C10", 22000],
+          [5, "Hybrid minh họa 5 kW", 15000],
           [6, "GoodWe GW6000-ES-C10", 18000],
           [8, "Solis S6-EH1P8K-L-PLUS", 21000],
           [10, "GoodWe GW10K-ES-C10", 27000],
@@ -478,7 +481,7 @@ function calc() {
         ["Biến tần", cost(v("inv"))],
         [
           "Lưu trữ" + (b ? " × " + v("nb") : ""),
-          cost(b ? v("nb") * (v("bat") === 16.07 ? 30000 : 28500) : 0),
+          cost(b ? v("nb") * (v("bat") === 16.07 ? 30000 : v("bat") === 10 ? 18555 : 28500) : 0),
         ],
         ["Tủ điện", cost(v("cab"))],
         ["Khung giàn", v("roof") ? override("rack", kw * v("roof")) : 0],

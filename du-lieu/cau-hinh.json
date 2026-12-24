@@ -115,15 +115,15 @@
       "ten": "Dung lượng pin lưu trữ nhỏ nhất bán được",
       "donVi": "kWh",
       "kieu": "so",
-      "giaTri": 3,
-      "ghiChu": "Màn Tính nhanh: phương án cần pin nhỏ hơn mức này sẽ nâng lên đúng mức này. Để trống = không giới hạn"
+      "giaTri": 10,
+      "ghiChu": "Màn Tính nhanh: phương án cần pin nhỏ hơn mức này sẽ nâng lên đúng mức này. Tối thiểu 10 kWh"
     },
     {
       "ma": "cacCoBienTanKW",
       "ten": "Các cỡ biến tần hay bán (Tính nhanh)",
       "donVi": "kW",
       "kieu": "chu",
-      "giaTri": "3; 5; 6; 8; 10; 12; 15; 20",
+      "giaTri": "5; 6; 8; 10; 12; 15; 20",
       "ghiChu": "Cách nhau bằng dấu chấm phẩy. App chọn cỡ nhỏ nhất mà tỉ lệ DC/AC không vượt mức cao nhất"
     },
     {
