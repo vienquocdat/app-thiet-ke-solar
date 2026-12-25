@@ -39,6 +39,10 @@
         <a href="bao-gia-nhanh.html?demo=1" id="demo" target="_top">Dùng thử với giá minh họa</a>
       </div>
     <small>Đổi nguồn hoặc cập nhật giá sẽ xóa thông tin đang nhập và các phương án đang so sánh.</small>
+    <label>Dự phòng sản lượng (%)
+      <input id="pvReserve" type="number" inputmode="decimal" min="0" max="100" step="any" value="10">
+    </label>
+    <small>Cộng thêm vào điện dùng ban ngày và điện nạp bù cho ban đêm. Tính theo nắng trung bình năm, lưu trên máy này.</small>
     <label>Hoàn vốn phần dàn pin vượt 130% khi chọn Tối đa
       <select id="pvYears">
         <option value="0">Không vượt 130%</option>
@@ -396,5 +400,5 @@
   <script src="js/xuat-hdt.js?v=77"></script>
   <script src="js/tai-chinh.js?v=77"></script>
   <script src="js/buc-xa.js?v=72"></script>
-  <script src="js/bao-gia-nhanh.js?v=79"></script>
+  <script src="js/bao-gia-nhanh.js?v=80"></script>
 </html>

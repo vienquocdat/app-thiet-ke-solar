@@ -765,7 +765,7 @@ function presentPlans() {
   const plans = proposals.map((p,i) => ({
     title: i ? "Ưu tiên ban đêm" : proposals.length === 1 ? "Đề xuất" : "Kinh tế",
     panels: p.n, power: p.power, storage: p.storage, count: p.count,
-    rate: p.rate, saving: p.saving, total: customerTotal(p)
+    rate: p.rate, saving: p.saving, enough:p.enough, total: customerTotal(p)
   }));
   const row = (label,format,cls="") => '<tr class="' + cls + '"><th scope="row">' +
     label + '</th>' + plans.map(p => '<td>' + format(p) + '</td>').join("") + '</tr>';
@@ -787,6 +787,7 @@ function presentPlans() {
     row("Hoàn vốn đơn giản",p => p.total && p.saving > 0 ?
       num(Math.round(p.total / (12*p.saving)*10)/10) + " năm" : "—") +
     '</tbody></table><p>' + (pending ? "Sẽ tính thời gian hoàn vốn khi có giá trọn gói. " : "") +
+    plans.filter(p => !p.enough).map(p => p.title + " chưa đủ sản lượng theo mức dự phòng đã đặt. ").join("") +
     'Số tiền mỗi tháng là trung bình cả năm. Ước tính phụ thuộc thời tiết và cách dùng điện. ' +
     'Hoàn vốn chưa tính lãi vay, bảo trì và suy hao. Cấu hình cần xác nhận kỹ thuật.</p>';
   $("brief").showModal();
@@ -890,16 +891,31 @@ function production(kw, power) {
   });
   return {monthly, clipped, gross};
 }
+// Size against annual average daily yield, including clipping. Limit nightly
+// discharge before averaging so unused winter capacity is never charged twice.
+const usableFraction = 0.9 * 0.9, storageEfficiency = 0.9;
+let reservePercent = 10;
+function energyBudget(bat) {
+  const year = days.reduce((sum,n) => sum+n,0);
+  const direct = demand.load.reduce((sum,x) => sum+x*demand.day,0) / year;
+  const delivered = demand.load.reduce((sum,x,i) =>
+    sum + Math.min(x*(1-demand.day), bat*usableFraction*days[i]),0) / year;
+  const charge = delivered / storageEfficiency;
+  return {direct, charge, required:(direct+charge)*(1+reservePercent/100), year};
+}
 function model(kw, bat, power, pv = production(kw, power)) {
   const { day, load, before } = demand;
   let night = 0;
   const grid = pv.monthly.map((prod, i) => {
-    const used = TaiChinh.tuDung(prod, load[i], day, bat * 0.9 * 0.9, 0.9, days[i]);
+    const used = TaiChinh.tuDung(prod, load[i], day, bat * usableFraction, storageEfficiency, days[i]);
     night += used - Math.min(prod, load[i] * day);
     return TaiChinh.tienDien(Math.max(0, load[i] - used), tariff);
   });
   const after = grid.reduce((s, x) => s + x, 0);
-  return {grid, night, clipped:pv.clipped, gross:pv.gross, rate:1-after/before, saving:(before-after)/12};
+  const budget = energyBudget(bat);
+  budget.output = (pv.gross-pv.clipped)/budget.year;
+  budget.enough = budget.output + 1e-9 >= budget.required;
+  return {grid, night, budget, clipped:pv.clipped, gross:pv.gross, rate:1-after/before, saving:(before-after)/12};
 }
 const backupRequired = () => v("backup") === 1;
 const underSized = power => v("backup") !== 0 && power * 0.8 + 1e-9 < v("peak");
@@ -1015,12 +1031,12 @@ function refresh() {
           const storage = cap * count, group = n + "/" + power, key = group + "/" + storage;
           if (!yields.has(group)) yields.set(group, production(kw,power));
           if (!rates.has(key)) rates.set(key, model(kw,storage,power,yields.get(group)));
-          const {rate,saving,clipped,night} = rates.get(key);
+          const {rate,saving,clipped,night,budget} = rates.get(key);
           const lines = quoteLines(n, kw, inv, bat, count, [], true);
           const total = lines.reduce((sum, [, value]) => sum + value, 0);
           const price = priceReady && lines.every(([, x]) => Number.isFinite(x)) && Number.isSafeInteger(total) && total > 0 ? total : Infinity;
           list.push({
-            sale:lines[1][1] ?? Infinity, saving, clipped, night:Math.round(night * 1000),
+            enough:budget.enough, sale:lines[1][1] ?? Infinity, saving, clipped, night:Math.round(night * 1000),
             n, price, ratio:kw / power, assumed:range.assumed, distance: Math.abs(kw / power * 100 - range.ratio),
             rate,
             storage,
@@ -1036,6 +1052,11 @@ function refresh() {
   }
   const byLoad = v("backup") !== 0 && v("peak") > 0;
   if (target === 1) list = maximumPlans(list,v("pvYears"),byLoad);
+  // Keep the best available partial proposal when the roof/model prevents sizing.
+  // Never drop a reachable bill goal just to show a smaller battery with more reserve.
+  const meetsTarget = list.some(p => p.ok);
+  const sized = list.filter(p => p.enough && (!meetsTarget || p.ok));
+  if (sized.length) list = sized;
   // Among qualifying offers compare full selling totals before equipment sizes.
   const tie = (a,b) => a.price - b.price || a.n - b.n || a.storage - b.storage ||
     a.power - b.power || a.distance - b.distance;
@@ -1099,6 +1120,11 @@ function estimate(kw, bat) {
   const out =
     (v("limit") && v("qty") > v("limit")) ||
     (backupRequired() && !bat) || underSized(+$("inv").selectedOptions[0].dataset.kw);
+  const {direct,charge,required,output,enough} = f.budget;
+  const daily = x => num(Math.round(x*100)/100);
+  const sizingText = "Trung bình năm · " + daily(direct) + " kWh dùng ban ngày + " +
+    daily(charge) + " kWh nạp bù, cộng " + num(reservePercent) + "% dự phòng. " +
+    "Cần " + daily(required) + " kWh/ngày, dàn pin dự kiến tạo " + daily(output) + " kWh/ngày.";
   const nightLoad = demand.load.reduce((sum,x) => sum+x,0) * (1-demand.day);
   $("needResult").innerHTML =
     "<small>" +
@@ -1114,6 +1140,8 @@ function estimate(kw, bat) {
     "</b><br><small>" + nameOf("inv") + (bat ? " · " + v("nb") + " × " + nameOf("bat") : "") +
     "</small><p>" +
     text +
+    "</p><p>" + sizingText +
+    (enough ? "" : " <b>Chưa đủ sản lượng theo mức dự phòng đã đặt.</b>") +
     "</p><p>" +
     (nightLoad > 0 ? "Pin đáp ứng khoảng " + pct(f.night / nightLoad) + " nhu cầu điện đêm cả năm.</p><p>" : "") +
     (v("backup") === 2 && !v("peak") ? "Chưa xét tải đồng thời. " : "") +
@@ -1167,6 +1195,22 @@ document.oninput = (e) => {
 };
 
 async function boot() {
+  const reserve = $("pvReserve");
+  try {
+    const stored = localStorage.getItem("hdt-pv-reserve");
+    if (stored !== null && stored.trim() && +stored >= 0 && +stored <= 100)
+      reservePercent = +stored;
+  } catch {}
+  reserve.value = reservePercent;
+  reserve.onchange = () => {
+    if (reserve.value === "" || !reserve.validity.valid) {
+      reserve.value = reservePercent;
+      return;
+    }
+    reservePercent = Number(reserve.value);
+    try { localStorage.setItem("hdt-pv-reserve",String(reservePercent)); } catch {}
+    if (guided && !document.querySelector("main").hidden) refresh();
+  };
   try {
     const years = localStorage.getItem("hdt-pv-years");
     if (["0","3","5","7","10"].includes(years)) $("pvYears").value = years;
