@@ -125,11 +125,12 @@
                 placeholder="Nếu biết"
             /></label>
           </div>
-          <label>Cách chọn biến tần<select id="backup">
-            <option value="2" selected>Theo tải đồng thời · Không yêu cầu dự phòng</option>
-            <option value="0">Cho lưới bù tải · Không yêu cầu dự phòng</option>
-            <option value="1">Dự phòng toàn bộ tải đồng thời</option>
+          <label>Nhu cầu sử dụng<select id="backup" aria-describedby="loadRule">
+            <option value="2" selected>Đủ tải khi dùng cùng lúc</option>
+            <option value="0">Lưới cấp phần còn thiếu</option>
+            <option value="1">Dự phòng khi mất điện</option>
           </select></label>
+          <small id="loadRule" aria-live="polite"></small>
           <label
             >Số tấm tối đa trên mái (nếu biết)<input
               type="number"
@@ -139,7 +140,6 @@
               inputmode="numeric"
               placeholder="Chưa giới hạn"
           /></label>
-          <small id="loadRule"></small>
           <nav id="plans" aria-label="Phương án đề xuất" hidden>
             <button id="economy">Kinh tế</button>
             <button id="nightPlan">Ưu tiên ban đêm</button>
@@ -396,5 +396,5 @@
   <script src="js/xuat-hdt.js?v=77"></script>
   <script src="js/tai-chinh.js?v=77"></script>
   <script src="js/buc-xa.js?v=72"></script>
-  <script src="js/bao-gia-nhanh.js?v=78"></script>
+  <script src="js/bao-gia-nhanh.js?v=79"></script>
 </html>

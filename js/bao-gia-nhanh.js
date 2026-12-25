@@ -935,9 +935,15 @@ function maximumPlans(candidates, years, sizeByLoad) {
 function refresh() {
   proposals = [];
   $("consult").hidden = $("plans").hidden = true;
-  $("loadRule").textContent = !v("backup") ? "Cho phép chọn công suất thấp hơn tải đồng thời." :
-    v("peak") > 0 ? "Biến tần tối thiểu " + num(Math.ceil(v("peak") * 125) / 100) + " kW theo ngưỡng tải 80%." :
-    "Nhập tải đồng thời để chọn biến tần theo ngưỡng 80%.";
+  const peak = v("peak");
+  const sizeHint = peak > 0
+    ? "Với tải " + num(peak) + " kW, app chọn biến tần từ " + num(Math.ceil(peak * 125) / 100) + " kW (tải tối đa 80%)."
+    : "Nhập tổng công suất các thiết bị chạy cùng lúc.";
+  $("loadRule").textContent = !v("backup")
+    ? "Có thể chọn biến tần nhỏ hơn tải. Khi dùng nhiều điện, lưới cấp phần thiếu. Không yêu cầu dự phòng."
+    : backupRequired()
+      ? "Chỉ tính thiết bị cần chạy khi mất điện. App sẽ chọn thêm pin lưu trữ. " + sizeHint
+      : sizeHint + " Không yêu cầu dự phòng khi mất điện.";
   $("light").textContent = "Ban ngày " + v("day") + "%";
   $("night").textContent = "Ban đêm " + (100 - v("day")) + "%";
   if (db && (!$("panel").options.length || !$("inv").options.length)) {
@@ -972,10 +978,10 @@ function refresh() {
     num(Math.round(r.kwh * (1-day) / 3) / 10) + ' kWh</span></div>'
   ).join("") + (hot || cold ? "<small>Trung bình mỗi ngày, tính theo tháng 30 ngày.</small>" : "");
   $("peak").placeholder = backupRequired() ? "Bắt buộc" : "Nếu biết";
-  $("peakLabel").textContent = backupRequired() ? "Tải dự phòng (kW)" : "Tải đồng thời (kW)";
+  $("peakLabel").textContent = backupRequired() ? "Tải khi mất điện (kW)" : "Tải đồng thời (kW)";
   if (!hot || !cold) reason = "Nhập tiền hoặc số điện " +
     (averageOnly ? "trung bình tháng." : !hot && !cold ? "cho từng mùa." : !hot ? "mùa hè." : "mùa đông.");
-  else if (backupRequired() && !(v("peak") > 0)) reason = "Nhập tải dự phòng (kW) hoặc chọn không cần dự phòng.";
+  else if (backupRequired() && !(v("peak") > 0)) reason = "Nhập tổng công suất thiết bị cần chạy khi mất điện (kW).";
   else if (!$("peak").validity.valid) reason = "Kiểm tra công suất tải (kW).";
   else if (!$("limit").validity.valid) reason = "Giới hạn mái từ 1 đến 200 tấm hoặc để trống.";
   if (reason) return calc();
