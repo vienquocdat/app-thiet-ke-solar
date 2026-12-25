@@ -103,13 +103,15 @@ const TepHDT = (() => {
         ss +
         '" xmlns:r="' +
         rel +
-        '"><sheets><sheet name="HDT" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">HDT!$A$1:$H$34</definedName></definedNames><calcPr fullCalcOnLoad="1"/></workbook>',
+        '"><sheets><sheet name="HDT" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">HDT!$A$1:$H$35</definedName></definedNames><calcPr fullCalcOnLoad="1"/></workbook>',
       "xl/_rels/workbook.xml.rels": links([
         ["worksheet", "worksheets/sheet1.xml"],
         ["styles", "styles.xml"],
         ["theme", "theme/theme1.xml"],
       ]),
-      "xl/styles.xml": mauHDT.styles,
+      "xl/styles.xml": mauHDT.styles.replace('<dxfs count="0"/>',
+        '<dxfs count="3">' + ["FFFFFF00","FFEBF3F8","FFFFFFFF"].map(rgb =>
+          '<dxf><fill><patternFill><bgColor rgb="' + rgb + '"/></patternFill></fill></dxf>').join("") + '</dxfs>'),
       "xl/theme/theme1.xml": mauHDT.theme,
       "xl/drawings/drawing1.xml": mauHDT.drawing,
       "xl/drawings/_rels/drawing1.xml.rels": links([
@@ -134,14 +136,17 @@ const TepHDT = (() => {
             .map((_, j) => {
               const id = "ABCDEFGH"[j] + n,
                 v = values[id] ?? "",
-                cell = '<c r="' + id + '" s="' + (mauHDT.cells[id] || 0) + '"';
+                note = j === 7 && n >= 14 && n <= 23 && String(v).trim(),
+                cell = '<c r="' + id + '" s="' + (note ? 27 : mauHDT.cells[id] || 0) + '"';
+              if (j === 6 && n >= 14 && n <= 23 && v === "")
+                return cell + ' t="str"><f>IF(COUNT(E'+n+':F'+n+')=2,ROUND(E'+n+'*F'+n+',0),"")</f><v></v></c>';
               let formula = "";
               if (typeof v === "number") {
-                if (j === 6 && n >= 14 && n <= 22)
+                if (j === 6 && n >= 14 && n <= 23)
                   formula = "ROUND(E" + n + "*F" + n + ",0)";
-                if (id === "C23") formula = "SUM(G14:G22)";
-                if (id === "G24") formula = "C23-G23";
-                if (id === "F11") formula = "G24";
+                if (id === "C24") formula = "SUM(G14:G23)";
+                if (id === "G25") formula = "C24-G24";
+                if (id === "F11") formula = "G25";
                 return (
                   cell +
                   ">" +
@@ -152,7 +157,7 @@ const TepHDT = (() => {
                 );
               }
               const text = String(v).split("\n");
-              const rich = j === 2 && n >= 14 && n <= 22;
+              const rich = j === 2 && n >= 14 && n <= 23;
               return (
                 cell +
                 ' t="inlineStr"><is>' +
@@ -202,7 +207,10 @@ const TepHDT = (() => {
       mauHDT.merged.length +
       '">' +
       mauHDT.merged.map((m) => '<mergeCell ref="' + m + '"/>').join("") +
-      '</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.2" right="0.2" top="0.2" bottom="0.2" header="0" footer="0"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/><drawing r:id="rId1"/></worksheet>';
+      '</mergeCells><conditionalFormatting sqref="H14:H23">' +
+      ['LEN(TRIM(CLEAN(H14)))&gt;0','ISEVEN(ROW())','ISODD(ROW())'].map((test,i) =>
+        '<cfRule type="expression" dxfId="' + i + '" priority="' + (i+1) + '" stopIfTrue="1"><formula>' + test + '</formula></cfRule>').join("") +
+      '</conditionalFormatting><printOptions horizontalCentered="1"/><pageMargins left="0.2" right="0.2" top="0.2" bottom="0.2" header="0" footer="0"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/><drawing r:id="rId1"/></worksheet>';
     return zip(files);
   }
   // PDF một trang A4 nhúng ảnh JPEG của đúng bản xem trước.

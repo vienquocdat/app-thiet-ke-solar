@@ -38,18 +38,18 @@ const HDT = (() => {
       C11: k + " kW",
       D11: b ? num(b) + " kWh" : "Không",
       F11: valid ? sum : "Chưa chốt",
-      C23: valid ? sum + v("disc") : "Chưa chốt",
-      G23: v("disc"),
-      G24: valid ? sum : "Chưa chốt",
-      C25: company("Hiệu lực", 7) + " ngày kể từ ngày lập",
-      C26: company("Thi công", 2) + " ngày",
-      C27: company(
+      C24: valid ? sum + v("disc") : "Chưa chốt",
+      G24: v("disc"),
+      G25: valid ? sum : "Chưa chốt",
+      C26: company("Hiệu lực", 7) + " ngày kể từ ngày lập",
+      C27: company("Thi công", 2) + " ngày",
+      C28: company(
         "Thanh toán",
         "30% khi ký hợp đồng, 40% khi tập kết vật tư, 30% sau nghiệm thu và chạy thử.",
       ),
-      C28: company("Tài khoản ngân hàng", ""),
-      C29: [org["Tư vấn viên"], org["Điện thoại"]].filter(Boolean).join(" · "),
-      A34:
+      C29: company("Tài khoản ngân hàng", ""),
+      C30: [org["Tư vấn viên"], org["Điện thoại"]].filter(Boolean).join(" · "),
+      A35:
         valid && !demo
           ? "HDT SOLAR    /    THANH HOÁ    •    Cần xác nhận giá và kỹ thuật trước khi ký."
           : badge + "    •    KHÔNG DÙNG ĐỂ GIAO DỊCH",
@@ -68,26 +68,22 @@ const HDT = (() => {
         .join("\n"),
       pick("roof"),
       "Dây dẫn, tiếp địa và phụ kiện",
+      "Cáp DC chuyên dụng Solar",
       "Lắp đặt và chạy thử",
       $("km").value ? num(v("km")) + " km một chiều" : "Chưa nhập quãng đường",
+      "",
     ];
-    const units = ["Tấm", "Bộ", "Bộ", "Bộ", "Gói", "Gói", "kWp", "Gói"],
-      qty = [q, 1, b ? v("nb") : 0, 1, v("roof") ? 1 : 0, 1, kw, 1];
-    for (let i = 0; i < 8; i++) {
-      const row = 14 + i,
-        x = i === 7 && !$("km").value ? null : lines[i][1];
-      if (i === 6 && x != null && !Number.isInteger(x / kw)) {
-        units[i] = "Gói";
-        qty[i] = 1;
-        desc[i] += " · " + power;
-      }
-      values["C" + row] = desc[i];
-      values["D" + row] = units[i];
+    const units = ["Tấm","Bộ","Bộ","Bộ","kWp","Gói","m","kWp","Gói","Gói"];
+    const qty = [q,1,b ? v("nb") : 0,1,v("roof") ? kw : 0,1,v("dcLength"),kw,1,v("extraFee") ? 1 : 0];
+    for (let i = 0; i < qty.length; i++) {
+      const row = 14 + i, x = i === 8 && !$("km").value ? null : lines[i][1];
+      values["C"+row] = desc[i];
+      values["D"+row] = units[i];
       if (qty[i]) {
-        values["E" + row] = qty[i];
-        values["F" + row] = x == null ? "Chưa có giá" : x / qty[i];
-        values["G" + row] = x ?? "—";
-      } else values["H" + row] = i === 4 ? "Khách tự lo" : "Không tính";
+        values["E"+row] = qty[i];
+        values["F"+row] = x == null ? "Chưa có giá" : i === 6 ? v("dcPrice") : x / qty[i];
+        values["G"+row] = x ?? "—";
+      } else if (i === 4 || i === 2) values["H"+row] = i === 4 ? "Khách tự lo" : "Không tính";
     }
     latest = values;
     $("issue").disabled = !(
@@ -118,9 +114,9 @@ const HDT = (() => {
       (bold ? "bold " : "") +
       size +
       'px "Times New Roman",serif';
-    for (let n = 1; n <= 34; n++) {
+    for (let n = 1; n <= 35; n++) {
       let x = 0,
-        height = n <= 3 ? 34 : n === 4 || n === 11 ? 58 : n === 32 ? 55 : 34;
+        height = n <= 3 ? 34 : n === 4 || n === 11 ? 58 : n === 33 ? 55 : 34;
       for (let i = 0; i < 8; i++) {
         const id = cols[i] + n,
           merge = mauHDT.merged.find((m) => m.startsWith(id + ":")),
@@ -128,11 +124,11 @@ const HDT = (() => {
         const w = widths.slice(i, end + 1).reduce((a, b) => a + b),
           val = values[id] ?? "";
         const text = typeof val === "number" ? num(val) : String(val);
-        const detail = n >= 14 && n <= 22 && i === 2,
-          blue = n === 4 || n === 13 || n === 34,
-          orange = id === "F10" || id === "F11" || id === "G24";
+        const detail = n >= 14 && n <= 23 && i === 2,
+          blue = n === 4 || n === 13 || n === 35,
+          orange = id === "F10" || id === "F11" || id === "G25";
         const dark = blue || n === 10 || n === 11;
-        const fill = orange
+        const fill = i === 7 && n >= 14 && n <= 23 && text.trim() ? "#ffff00" : orange
           ? "#f89b20"
           : dark
             ? blue
@@ -149,11 +145,11 @@ const HDT = (() => {
               : "white"
             : "#00578a";
         const left =
-          ((i === 1 || i === 2) && n >= 14 && n <= 22) ||
+          ((i === 1 || i === 2) && n >= 14 && n <= 23) ||
           n <= 3 ||
           n === 4 ||
-          (((n >= 5 && n <= 9) || (n >= 25 && n <= 29)) && i <= 2);
-        const size = n === 1 ? 25 : n === 11 ? 22 : n === 30 ? 16 : 18,
+          (((n >= 5 && n <= 9) || (n >= 26 && n <= 30)) && i <= 2);
+        const size = n === 1 ? 25 : n === 11 ? 22 : n === 31 ? 16 : 18,
           lines = [];
         for (const [k, paragraph] of text.split("\n").entries()) {
           const f = font(size, !detail || k === 0, detail && k > 0);
@@ -178,10 +174,10 @@ const HDT = (() => {
     // Dành thêm chiều cao cho mô tả và chữ ký trên trang A4 ngắn.
     const extra = Math.max(
       0,
-      Math.floor((width * 1.405 - heights.reduce((a, b) => a + b)) / 11),
+      Math.floor((width * 1.405 - heights.reduce((a, b) => a + b)) / 12),
     );
-    for (let i = 13; i <= 21; i++) heights[i] += extra;
-    heights[31] += extra * 2;
+    for (let i = 13; i <= 22; i++) heights[i] += extra;
+    heights[32] += extra * 2;
     const height = heights.reduce((a, b) => a + b);
     const scale = Math.min(2, 6400 / height);
     canvas.width = width * scale;
@@ -192,7 +188,7 @@ const HDT = (() => {
         h = heights[c.n - 1];
       ctx.fillStyle = c.fill;
       ctx.fillRect(c.x, y, c.w, h);
-      if (c.n >= 5 && c.n <= 29) {
+      if (c.n >= 5 && c.n <= 30) {
         ctx.strokeStyle = "#668090";
         ctx.strokeRect(c.x, y, c.w, h);
       }
@@ -223,12 +219,11 @@ const HDT = (() => {
     client: "C6",
     site: "C7",
     contact: "C8",
-    advisor: "C29",
-    duration: "C26",
-    terms: "C27",
-    note: "H18",
-    account: "C28",
-    validFor: "C25",
+    advisor: "C30",
+    duration: "C27",
+    terms: "C28",
+    account: "C29",
+    validFor: "C26",
   };
   function update() {
     for (const [key, id] of Object.entries(fields))
@@ -236,7 +231,7 @@ const HDT = (() => {
     draw(active);
   }
   function open(source, existing = false) {
-    active = { ...source };
+    active = source.B20 === "Dây DC" ? { ...source } : insertCableRow(source);
     if (!existing) {
       const now = new Date();
       active.H5 = now.toLocaleDateString("vi-VN");
@@ -250,7 +245,7 @@ const HDT = (() => {
     }
     for (const [key, id] of Object.entries(fields))
       $(key).value = active[id] || "";
-    const canExport = String(active.A4).endsWith("•    DỰ TOÁN") && Number.isFinite(active.G24);
+    const canExport = String(active.A4).endsWith("•    DỰ TOÁN") && Number.isFinite(active.G25);
     for (const id of ["pdf", "xlsx", "png"]) $(id).disabled = !canExport;
     $("feedback").textContent = canExport ? "" : "Chỉ xem trước. Cần giá HDT và cấu hình hợp lệ để xuất file.";
     $("editor").showModal();
@@ -287,7 +282,7 @@ const HDT = (() => {
         row.H5,
         row.C6 || row.C5,
         row.C9,
-        typeof row.G24 === "number" ? money(row.G24) : row.G24,
+        typeof (row.G25 ?? row.G24) === "number" ? money(row.G25 ?? row.G24) : (row.G25 ?? row.G24),
       ].join(" · ");
       btn.onclick = () => {
         $("archive").close();
@@ -311,7 +306,7 @@ const HDT = (() => {
     }
   }
   function init() {
-    for (let i = 14; i <= 21; i++) {
+    for (let i = 14; i <= 23; i++) {
       const label = document.createElement("label"),
         box = document.createElement("textarea");
       label.textContent = mauHDT.base["B" + i];
@@ -320,7 +315,14 @@ const HDT = (() => {
       box.maxLength = 600;
       fields[box.id] = "C" + i;
       label.append(box);
-      $("specs").append(label);
+      const note = document.createElement("textarea");
+      note.id = "note" + i;
+      note.rows = 2;
+      note.maxLength = 240;
+      note.placeholder = "Ghi chú (nếu có)";
+      note.setAttribute("aria-label","Ghi chú " + mauHDT.base["B"+i]);
+      fields[note.id] = "H" + i;
+      $("specs").append(label,note);
     }
     for (const key of Object.keys(fields)) $(key).oninput = update;
     $("editorClose").onclick = () => $("editor").close();

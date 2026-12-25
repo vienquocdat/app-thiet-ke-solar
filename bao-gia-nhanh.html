@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>HDT SOLAR · Báo giá nhanh</title>
-  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=76" />
+  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=77" />
   <header>
     <a href="./" target="_top" id="home"
       ><img src="anh/logo-hdt.png" alt="HDT SOLAR"
@@ -240,7 +240,7 @@
         <p id="warn"></p>
       </section>
       <details>
-        <summary>Sửa giá bán và chiết khấu</summary>
+        <summary>Giá bán, dây DC và chiết khấu</summary>
         <section>
           <p>
             Nhập giá bán cho cả hạng mục, đã gồm VAT. Để trống để tính theo kWp.
@@ -254,12 +254,18 @@
               inputmode="numeric"
           /></label>
           <label
-            >Dây và phụ kiện (đ)<input
+            >Dây dẫn, tiếp địa, phụ kiện (đ/gói)<input
               id="wire"
               type="number"
               min="0"
               inputmode="numeric"
           /></label>
+          <div class="pair">
+            <label>Dây DC (m)<input id="dcLength" type="number" min="0" step="0.01" inputmode="decimal"></label>
+            <label>Giá bán (đ/m)<input id="dcPrice" type="number" min="0" inputmode="numeric"></label>
+          </div>
+          <small>Chỉ nhập khi tính riêng dây DC. Nếu gói phụ kiện đã gồm dây DC, để trống cả hai ô.</small>
+          <label>Hạng mục khác (đ/gói)<input id="extraFee" type="number" min="0" inputmode="numeric"></label>
           <label
             >Nhân công (đ)<input
               id="labor"
@@ -345,10 +351,10 @@
     </div>
     <label>Địa chỉ lắp đặt<input id="site" maxlength="200" /></label>
     <details id="specs">
-      <summary>Hãng và quy cách từng hạng mục</summary>
+      <summary>Quy cách và ghi chú từng hạng mục</summary>
       <p>
         Dòng đầu in đậm. Từ dòng thứ hai, nội dung in nghiêng. Chỉ sửa mô tả, số
-        lượng và giá lấy từ cấu hình.
+        lượng và giá lấy từ cấu hình. Chỉ ô ghi chú có nội dung mới được tô vàng.
       </p>
     </details>
     <details>
@@ -358,7 +364,7 @@
         >Tài khoản / Ngân hàng<input id="account" maxlength="160"
       /></label>
       <label>Thời gian thi công<input id="duration" maxlength="60" /></label>
-      <label>Ghi chú khung giàn<input id="note" maxlength="120" /></label>
+
       <label>Thanh toán<input id="terms" maxlength="250" /></label>
       <label
         >Tư vấn viên và điện thoại<input id="advisor" maxlength="100"
@@ -375,10 +381,10 @@
     </div>
     <p id="feedback" role="status"></p>
   </dialog>
-  <script src="js/mau-hdt.js?v=70"></script>
-  <script src="js/tep-hdt.js?v=70"></script>
-  <script src="js/xuat-hdt.js?v=70"></script>
-  <script src="js/tai-chinh.js?v=70"></script>
+  <script src="js/mau-hdt.js?v=77"></script>
+  <script src="js/tep-hdt.js?v=77"></script>
+  <script src="js/xuat-hdt.js?v=77"></script>
+  <script src="js/tai-chinh.js?v=77"></script>
   <script src="js/buc-xa.js?v=72"></script>
-  <script src="js/bao-gia-nhanh.js?v=76"></script>
+  <script src="js/bao-gia-nhanh.js?v=77"></script>
 </html>

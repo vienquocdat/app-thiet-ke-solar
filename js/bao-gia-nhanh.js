@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id),
   v = (id) => Number($(id).value),
   num = (n) => n.toLocaleString("vi-VN", { maximumFractionDigits: 3 }),
   money = (n) => num(n) + " đ",
-  custom = ["rack", "wire", "labor"];
+  custom = ["rack", "wire", "labor", "dcLength", "dcPrice", "extraFee"];
 let tariff = window.hdtEVN,
   sun = window.hdtSun;
 const cloud = !!window.google?.script?.run;
@@ -325,7 +325,7 @@ function realLines(q, kw, issues, inv, bat, count, preview) {
         ? service(v("roof") === 650 ? "TC01" : "TC02", kw, "Khung giàn", "rack")
         : 0,
     ],
-    ["Dây và phụ kiện", service("TC03", kw, "Dây và phụ kiện", "wire")],
+    ["Dây dẫn, tiếp địa, phụ kiện", service("TC03", kw, "Dây và phụ kiện", "wire")],
     ["Nhân công", service("TC04", kw, "Nhân công", "labor")],
     [
       "Vận chuyển · " + num(v("km")) + " km",
@@ -524,7 +524,7 @@ function quoteLines(q, kw, inv, bat, count, issues, preview) {
       return $(id).value === "" ? cost(x) : v(id);
     };
 
-  return db
+  const lines = db
     ? realLines(q, kw, issues, inv, bat, count, preview)
     : [
         ["Tấm pin × " + q, cost(q * (v("panel") === 625 ? 1520 : 1490))],
@@ -540,6 +540,12 @@ function quoteLines(q, kw, inv, bat, count, issues, preview) {
         ["Vận chuyển · " + num(v("km")) + " km", cost(v("km") * 16)],
         ["Chiết khấu", -v("disc")],
       ];
+  const length = v("dcLength"), price = v("dcPrice");
+  const incomplete = (length > 0 && !$("dcPrice").value) || (price > 0 && !length);
+  if (incomplete) issues.push("Nhập đủ chiều dài và giá bán dây DC hoặc để trống cả hai ô.");
+  lines.splice(6,0,["Dây DC · " + num(length) + " m", incomplete ? null : Math.round(length * price)]);
+  lines.splice(9,0,["Hạng mục khác",v("extraFee")]);
+  return lines;
 }
 function calc() {
   if (db && (!$("panel").options.length || !$("inv").options.length))
@@ -624,7 +630,7 @@ function calc() {
   if (missing.length && ready) checks.push("Chưa có giá bán cho " + missing.join(", ") + ".");
   if (!ready && !reason) checks.unshift("Kiểm tra nhu cầu và số lượng thiết bị.");
   if (!ready) checks.splice(1);
-  $("lines").innerHTML = (valid ? lines : partial ? known : [])
+  $("lines").innerHTML = (valid ? lines.filter(([,x],i) => x || (i !== 6 && i !== 9)) : partial ? known : [])
     .map(([label,x]) => '<div class="row"><span>' + escapeText(label) + "</span><b>" + money(x) + "</b></div>").join("");
   if (!valid) $("lines").innerHTML +=
     (partial ? "<strong>Chưa phải giá trọn gói</strong>" : "") +
