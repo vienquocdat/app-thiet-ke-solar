@@ -906,6 +906,32 @@ const underSized = power => v("backup") !== 0 && power * 0.8 + 1e-9 < v("peak");
 let preferNight = false, proposals = [];
 $("economy").onclick = () => { preferNight = false; refresh(); };
 $("nightPlan").onclick = () => { preferNight = true; refresh(); };
+// For maximum savings, compare each extension with the same equipment at the
+// largest whole-panel array within 130%. Never use a missing price as zero.
+function maximumPlans(candidates, years, sizeByLoad) {
+  const standard = candidates.filter(p => p.ratio <= 1.3 + 1e-9);
+  if (!standard.length) return [];
+  const power = sizeByLoad ? standard.reduce((min,p) => Math.min(min,p.power),Infinity) : null;
+  const key = p => JSON.stringify([p.inv,p.bat,p.count]);
+  const base = new Map();
+  for (const p of standard) {
+    if (power && power !== p.power) continue;
+    const id = key(p);
+    if (!base.has(id) || base.get(id).n < p.n) base.set(id,p);
+  }
+  return candidates.filter(p => {
+    if (power && power !== p.power) return false;
+    if (p.ratio <= 1.3 + 1e-9) return true;
+    if (!years || p.assumed || !Number.isFinite(p.price)) return false;
+    const ref = base.get(key(p));
+    if (!ref || !Number.isFinite(ref.price)) return false;
+    const annual = (p.saving - ref.saving) * 12;
+    const delta = p.price - ref.price;
+    if (annual <= 0 || delta > years * annual) return false;
+    p.extraYears = Math.max(0,delta/annual);
+    return true;
+  });
+}
 function refresh() {
   proposals = [];
   $("consult").hidden = $("plans").hidden = true;
@@ -960,8 +986,10 @@ function refresh() {
     cost: months.map(r => r.amount),
   };
   const rates = new Map(), yields = new Map();
-  const list = [],
-    target = v("goal") / 100;
+  let list = [];
+  const target = v("goal") / 100;
+  const priceReady = $("km").value !== "" && ["km",...custom,"disc"].every(id =>
+    $(id).disabled || $(id).validity.valid);
   for (const inv of $("inv").options) {
     const power = Number(inv.dataset.kw);
     const range = pvRange(inv);
@@ -984,10 +1012,10 @@ function refresh() {
           const {rate,saving,clipped,night} = rates.get(key);
           const lines = quoteLines(n, kw, inv, bat, count, [], true);
           const total = lines.reduce((sum, [, value]) => sum + value, 0);
-          const price = $("km").value !== "" && lines.every(([, x]) => Number.isFinite(x)) && total >= 0 ? total : Infinity;
+          const price = priceReady && lines.every(([, x]) => Number.isFinite(x)) && Number.isSafeInteger(total) && total > 0 ? total : Infinity;
           list.push({
             sale:lines[1][1] ?? Infinity, saving, clipped, night:Math.round(night * 1000),
-            n, price, assumed:range.assumed, distance: Math.abs(kw / power * 100 - range.ratio),
+            n, price, ratio:kw / power, assumed:range.assumed, distance: Math.abs(kw / power * 100 - range.ratio),
             rate,
             storage,
             count,
@@ -1000,12 +1028,13 @@ function refresh() {
       }
     }
   }
-  // Rank by usable night energy after daytime consumption and charging losses.
-  const tie = (a,b) => a.storage - b.storage || a.price - b.price ||
-    a.n - b.n || a.power - b.power || a.sale - b.sale || a.distance - b.distance;
+  const byLoad = v("backup") !== 0 && v("peak") > 0;
+  if (target === 1) list = maximumPlans(list,v("pvYears"),byLoad);
+  // Among qualifying offers compare full selling totals before equipment sizes.
+  const tie = (a,b) => a.price - b.price || a.n - b.n || a.storage - b.storage ||
+    a.power - b.power || a.distance - b.distance;
   list.sort((a,b) => Number(b.ok) - Number(a.ok) ||
-    (!a.ok ? b.rate - a.rate : 0) ||
-    (v("backup") && v("peak") ? a.power - b.power : 0) || tie(a,b));
+    (!a.ok && Math.abs(b.rate-a.rate) > 1e-9 ? b.rate-a.rate : 0) || tie(a,b));
   const economy = list[0];
   const night = list.reduce((best,x) =>
     (!economy.ok || x.ok) && (x.night > best.night ||
@@ -1085,6 +1114,9 @@ function estimate(kw, bat) {
     goal +
     (out ? " Kiểm tra giới hạn mái hoặc công suất tải." : "") +
     (backupRequired() ? " Kiểm tra cổng dự phòng và dòng xả pin." : "") +
+    (same && v("goal") === 100 ? (chosen.extraYears != null
+      ? " Vượt 130% · Hoàn vốn phần tăng thêm khoảng " + num(Math.round(chosen.extraYears*10)/10) + " năm."
+      : " Dàn pin trong ngưỡng 130% công suất biến tần.") : "") +
     (same && !Number.isFinite(chosen.price) ? " Chưa đủ giá để tối ưu chi phí." : "") +
     "</p><small>Ước tính • Chưa xác minh kỹ thuật</small>" +
     (same ? "" : '<button id="restore">Dùng lại đề xuất</button>');
@@ -1124,11 +1156,19 @@ document.oninput = (e) => {
   if (x.closest("#seasonFields")) reading(x.id.replace("Kwh", ""), x.id.endsWith("Kwh"));
   const automatic = matchesProposal();
   if (x.closest("#needs") || ["panel", "group", "roof"].includes(x.id) ||
-      (automatic && ["km","cab"].includes(x.id))) refresh();
+      (automatic && ["km","cab",...custom,"disc"].includes(x.id))) refresh();
   else calc();
 };
 
 async function boot() {
+  try {
+    const years = localStorage.getItem("hdt-pv-years");
+    if (["0","3","5","7","10"].includes(years)) $("pvYears").value = years;
+  } catch {}
+  $("pvYears").onchange = () => {
+    try { localStorage.setItem("hdt-pv-years",$("pvYears").value); } catch {}
+    if (guided && !document.querySelector("main").hidden) refresh();
+  };
   $("settingsOpen").onclick = () => {
     $("pvSettings").hidden = document.querySelector("main").hidden || !$("inv").options.length;
     $("pvModel").replaceChildren(...Array.from($("inv").options, o => new Option(o.text, o.value)));

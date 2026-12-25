@@ -39,6 +39,16 @@
         <a href="bao-gia-nhanh.html?demo=1" id="demo" target="_top">Dùng thử với giá minh họa</a>
       </div>
     <small>Đổi nguồn hoặc cập nhật giá sẽ xóa thông tin đang nhập và các phương án đang so sánh.</small>
+    <label>Hoàn vốn phần dàn pin vượt 130% khi chọn Tối đa
+      <select id="pvYears">
+        <option value="0">Không vượt 130%</option>
+        <option value="3">Trong 3 năm</option>
+        <option value="5" selected>Trong 5 năm</option>
+        <option value="7">Trong 7 năm</option>
+        <option value="10">Trong 10 năm</option>
+      </select>
+    </label>
+    <small>So chi phí tăng thêm với tiền điện tiết kiệm thêm, giữ nguyên biến tần và pin lưu trữ. Chỉ xét khi đủ giá và có giới hạn riêng của model.</small>
     <details id="pvSettings">
       <summary>Giới hạn dàn pin theo biến tần</summary>
       <form id="pvForm">
@@ -386,5 +396,5 @@
   <script src="js/xuat-hdt.js?v=77"></script>
   <script src="js/tai-chinh.js?v=77"></script>
   <script src="js/buc-xa.js?v=72"></script>
-  <script src="js/bao-gia-nhanh.js?v=77"></script>
+  <script src="js/bao-gia-nhanh.js?v=78"></script>
 </html>
