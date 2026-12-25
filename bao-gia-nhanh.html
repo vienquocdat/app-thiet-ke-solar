@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>HDT SOLAR · Báo giá nhanh</title>
-  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=70" />
+  <link rel="stylesheet" href="css/bao-gia-nhanh.css?v=76" />
   <header>
     <a href="./" target="_top" id="home"
       ><img src="anh/logo-hdt.png" alt="HDT SOLAR"
@@ -135,6 +135,7 @@
             <button id="nightPlan">Ưu tiên ban đêm</button>
           </nav>
           <div id="needResult" aria-live="polite"></div>
+          <button id="consult" hidden>So sánh cho khách</button>
           <details>
             <summary>Điện từng tháng và cách tính</summary>
             <div id="months"></div>
@@ -302,6 +303,14 @@
     <div><small id="footnote">Giá thử gồm VAT</small><b id="bottom"></b></div>
     <button class="primary" id="jump">Xem chi tiết</button>
   </footer>
+  <dialog id="brief" aria-labelledby="briefTitle">
+    <div class="row">
+      <img src="anh/logo-hdt.png" alt="HDT SOLAR" />
+      <h2 id="briefTitle">Phương án điện mặt trời</h2>
+      <button id="briefClose" autofocus>Đóng</button>
+    </div>
+    <div id="briefBody"></div>
+  </dialog>
   <dialog id="dlg">
     <div class="row">
       <img src="anh/logo-hdt.png" alt="HDT SOLAR" /><button id="close">
@@ -371,5 +380,5 @@
   <script src="js/xuat-hdt.js?v=70"></script>
   <script src="js/tai-chinh.js?v=70"></script>
   <script src="js/buc-xa.js?v=72"></script>
-  <script src="js/bao-gia-nhanh.js?v=75"></script>
+  <script src="js/bao-gia-nhanh.js?v=76"></script>
 </html>

@@ -647,7 +647,11 @@ function calc() {
       }
     : null;
   $("save").disabled = !valid;
-  $("show").disabled = !valid;
+  const advising = ready && proposals.length && matchesProposal();
+  $("consult").hidden = !advising;
+  $("consult").textContent = proposals.length > 1 ? "So sánh 2 phương án cho khách" : "Xem đề xuất cho khách";
+  $("show").disabled = !valid && !advising;
+  $("show").textContent = advising ? $("consult").textContent : "Xem cấu hình đang chọn";
   $("msg").textContent = "";
 }
 function list() {
@@ -732,7 +736,59 @@ $("save").onclick = () => {
   list();
   $("msg").textContent = "Đã lưu trong phiên này. Đổi cấu hình để so sánh.";
 };
-$("show").onclick = () => display([current]);
+function matchesProposal() {
+  return guided && chosen && chosen.n === v("qty") && chosen.inv === $("inv").value &&
+    chosen.bat === $("bat").selectedIndex && chosen.storage === v("bat") * v("nb");
+}
+// Only expose complete selling totals. Reprice at opening so edits to fees and discounts are reflected.
+function customerTotal(plan) {
+  const inv = Array.from($("inv").options).find(o => o.value === plan.inv);
+  const bat = $("bat").options[plan.bat];
+  const kw = plan.n * v("panel") / 1000;
+  if (!inv || !bat || !$("km").value || ["km",...custom,"disc"].some(id =>
+      !$(id).disabled && !$(id).validity.valid)) return null;
+  const issues = [];
+  const lines = quoteLines(plan.n,kw,inv,bat,plan.count,issues,true);
+  const total = lines.reduce((sum,[,value]) => sum + value,0);
+  return !issues.length && lines.every(([,x]) => Number.isFinite(x)) &&
+    Number.isSafeInteger(total) && total > 0 ? total : null;
+}
+function presentPlans() {
+  if (!guided || !proposals.length || !demand) return;
+  const average = demand.before / 12;
+  const plans = proposals.map((p,i) => ({
+    title: i ? "Ưu tiên ban đêm" : proposals.length === 1 ? "Đề xuất" : "Kinh tế",
+    panels: p.n, power: p.power, storage: p.storage, count: p.count,
+    rate: p.rate, saving: p.saving, total: customerTotal(p)
+  }));
+  const row = (label,format,cls="") => '<tr class="' + cls + '"><th scope="row">' +
+    label + '</th>' + plans.map(p => '<td>' + format(p) + '</td>').join("") + '</tr>';
+  const cash = x => money(Math.round(x));
+  const pending = plans.some(p => p.total === null);
+  $("briefBody").innerHTML =
+    '<div class="baseline">' + (db ? "" : "<b>Minh họa · </b>") +
+    'Tiền điện trung bình hiện tại<strong>' + cash(average) + '/tháng</strong>' +
+    phase + ' pha · Ban ngày ' + v("day") + '% · Ban đêm ' + (100-v("day")) + '%</div>' +
+    '<table aria-label="Dự toán sơ bộ"><thead><tr><th scope="col">Hạng mục</th>' +
+    plans.map(p => '<th scope="col">' + p.title + '</th>').join("") + '</tr></thead><tbody>' +
+    row("Dàn pin",p => num(p.panels*v("panel")/1000) + ' kWp<small>' + p.panels + ' × ' + v("panel") + ' W</small>') +
+    row("Biến tần",p => p.power + " kW") +
+    row("Lưu trữ",p => p.storage ? num(p.storage) + ' kWh<small>' + p.count + ' bộ</small>' : "Không dùng") +
+    row("Đầu tư gồm VAT",p => p.total ? cash(p.total) : "Chờ báo giá","investment") +
+    row("Giảm tiền điện cả năm",p => pct(p.rate),"benefit") +
+    row("Tiết kiệm/tháng",p => cash(p.saving),"benefit") +
+    row("Còn trả/tháng",p => cash(average-p.saving)) +
+    row("Hoàn vốn đơn giản",p => p.total && p.saving > 0 ?
+      num(Math.round(p.total / (12*p.saving)*10)/10) + " năm" : "—") +
+    '</tbody></table><p>' + (pending ? "Sẽ tính thời gian hoàn vốn khi có giá trọn gói. " : "") +
+    'Số tiền mỗi tháng là trung bình cả năm. Ước tính phụ thuộc thời tiết và cách dùng điện. ' +
+    'Hoàn vốn chưa tính lãi vay, bảo trì và suy hao. Cấu hình cần xác nhận kỹ thuật.</p>';
+  $("brief").showModal();
+  $("brief").scrollTop = 0;
+}
+$("consult").onclick = presentPlans;
+$("briefClose").onclick = () => $("brief").close();
+$("show").onclick = () => matchesProposal() ? presentPlans() : display([current]);
 $("close").onclick = () => $("dlg").close();
 $("jump").onclick = () => $("result").scrollIntoView();
 let guided = true,
@@ -841,11 +897,12 @@ function model(kw, bat, power, pv = production(kw, power)) {
 }
 const backupRequired = () => v("backup") === 1;
 const underSized = power => v("backup") !== 0 && power * 0.8 + 1e-9 < v("peak");
-let preferNight = false;
+let preferNight = false, proposals = [];
 $("economy").onclick = () => { preferNight = false; refresh(); };
 $("nightPlan").onclick = () => { preferNight = true; refresh(); };
 function refresh() {
-  $("plans").hidden = true;
+  proposals = [];
+  $("consult").hidden = $("plans").hidden = true;
   $("loadRule").textContent = !v("backup") ? "Cho phép chọn công suất thấp hơn tải đồng thời." :
     v("peak") > 0 ? "Biến tần tối thiểu " + num(Math.ceil(v("peak") * 125) / 100) + " kW theo ngưỡng tải 80%." :
     "Nhập tải đồng thời để chọn biến tần theo ngưỡng 80%.";
@@ -949,6 +1006,7 @@ function refresh() {
       (x.night === best.night && (x.rate > best.rate + 1e-9 ||
         (Math.abs(x.rate-best.rate) < 1e-9 && tie(x,best) < 0)))) ? x : best, economy);
   $("plans").hidden = !economy || night.night <= economy.night;
+  if (economy) proposals = $("plans").hidden ? [economy] : [economy,night];
   const useNight = preferNight && !$("plans").hidden;
   chosen = useNight ? night : economy;
   for (const id of ["economy","nightPlan"]) {
@@ -984,10 +1042,7 @@ function estimate(kw, bat) {
     return null;
   }
   const f = model(kw, bat, +$("inv").selectedOptions[0].dataset.kw),
-    same =
-      chosen.n === v("qty") &&
-      chosen.inv === $("inv").value &&
-      chosen.bat === $("bat").selectedIndex && chosen.storage === bat;
+    same = matchesProposal();
   const text =
     "Giảm " +
     pct(f.rate) +
@@ -1061,8 +1116,7 @@ document.oninput = (e) => {
   const x = e.target;
   if (x.closest("dialog, #surveyForm")) return;
   if (x.closest("#seasonFields")) reading(x.id.replace("Kwh", ""), x.id.endsWith("Kwh"));
-  const automatic = guided && chosen && chosen.inv === $("inv").value &&
-    chosen.n === v("qty") && chosen.bat === $("bat").selectedIndex && chosen.storage === v("bat") * v("nb");
+  const automatic = matchesProposal();
   if (x.closest("#needs") || ["panel", "group", "roof"].includes(x.id) ||
       (automatic && ["km","cab"].includes(x.id))) refresh();
   else calc();
