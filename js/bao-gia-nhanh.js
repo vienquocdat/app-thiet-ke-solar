@@ -246,7 +246,7 @@ function editRange() {
   const inv = $("inv").options[$("pvModel").selectedIndex];
   if (!inv) return;
   const r = pvRange(inv);
-  $("pvMin").value = +r.min.toFixed(6);
+  $("pvMin").value = +(100 * r.min / inv.dataset.kw).toFixed(6);
   $("pvMax").value = +r.max.toFixed(6);
   $("pvRatio").value = r.ratio;
   $("pvNote").textContent = r.invalid ? "Dữ liệu M–O chưa hợp lệ. Model đang bị loại khỏi đề xuất." :
@@ -257,7 +257,8 @@ $("pvModel").onchange = editRange;
 function saveRange(clear) {
   const inv = $("inv").options[$("pvModel").selectedIndex];
   if (!inv) return;
-  const r = {min:v("pvMin"), max:v("pvMax"), ratio:v("pvRatio")};
+  const r = {min:v("pvMin") * inv.dataset.kw / 100, max:v("pvMax"), ratio:v("pvRatio")};
+  r.ratio = Math.max(r.ratio, v("pvMin"));
   const sheet = sheetRange(inv);
   if (!clear && sheet && (sheet.invalid || r.max > sheet.max))
     return $("pvNote").textContent = "Kiểm tra bảng HDT. Giới hạn riêng không được vượt trần PV của model.";
@@ -578,7 +579,8 @@ function calc() {
         "Dự toán sơ bộ · " + notes.join(" · ") + ". " + $("warn").textContent;
   }
   const issues = [];
-  if (guided && v("backup") && (!b || k * 0.8 < v("peak"))) issues.push("Chưa đáp ứng tải dự phòng");
+  if (guided && underSized(k)) issues.push("Biến tần chưa đủ cho tải đã nhập");
+  if (guided && backupRequired() && !b) issues.push("Cần pin lưu trữ để dự phòng");
   if (!range.assumed && outside(kw, range)) issues.push("Dàn pin ngoài giới hạn đã đặt cho model");
   const lines = quoteLines(q, kw, $("inv").selectedOptions[0], $("bat").selectedOptions[0], v("nb"), issues, false);
   const forecast = estimate(kw, b);
@@ -828,39 +830,25 @@ function production(kw, power) {
 }
 function model(kw, bat, power, pv = production(kw, power)) {
   const { day, load, before } = demand;
-  const grid = pv.monthly.map((prod, i) =>
-    TaiChinh.tienDien(
-      Math.max(
-        0,
-        load[i] -
-          TaiChinh.tuDung(prod, load[i], day, bat * 0.9 * 0.9, 0.9, days[i]),
-      ),
-      tariff,
-    ),
-  );
-  const after = grid.reduce((s, x) => s + x, 0);
-  return {grid, clipped:pv.clipped, gross:pv.gross, rate:1-after/before, saving:(before-after)/12};
-}
-const annualGain = (a,b) => 12 * (a.saving - b.saving);
-function selectInverter(list) {
-  const base = list[0];
-  if (!base) return null;
-  const byPower = new Map();
-  for (const a of list) {
-    if (a.n !== base.n || a.bat !== base.bat || a.count !== base.count) continue;
-    const old = byPower.get(a.power);
-    if (!old || a.sale < old.sale) byPower.set(a.power, a);
-  }
-  const acOptions = [...byPower.values()].sort((a,b) => a.power-b.power);
-  if (!base.ok || v("goal") === 100) return base;
-  const eligible = acOptions.filter(a => a.ok && Number.isFinite(a.sale));
-  if (!eligible.length) return base;
-  return eligible.reduce((best,a) => {
-    const net = annualGain(a,best) * v("horizon") - (a.sale - best.sale);
-    return net > 0 || (net === 0 && a.sale < best.sale) ? a : best;
+  let night = 0;
+  const grid = pv.monthly.map((prod, i) => {
+    const used = TaiChinh.tuDung(prod, load[i], day, bat * 0.9 * 0.9, 0.9, days[i]);
+    night += used - Math.min(prod, load[i] * day);
+    return TaiChinh.tienDien(Math.max(0, load[i] - used), tariff);
   });
+  const after = grid.reduce((s, x) => s + x, 0);
+  return {grid, night, clipped:pv.clipped, gross:pv.gross, rate:1-after/before, saving:(before-after)/12};
 }
+const backupRequired = () => v("backup") === 1;
+const underSized = power => v("backup") !== 0 && power * 0.8 + 1e-9 < v("peak");
+let preferNight = false;
+$("economy").onclick = () => { preferNight = false; refresh(); };
+$("nightPlan").onclick = () => { preferNight = true; refresh(); };
 function refresh() {
+  $("plans").hidden = true;
+  $("loadRule").textContent = !v("backup") ? "Cho phép chọn công suất thấp hơn tải đồng thời." :
+    v("peak") > 0 ? "Biến tần tối thiểu " + num(Math.ceil(v("peak") * 125) / 100) + " kW theo ngưỡng tải 80%." :
+    "Nhập tải đồng thời để chọn biến tần theo ngưỡng 80%.";
   $("light").textContent = "Ban ngày " + v("day") + "%";
   $("night").textContent = "Ban đêm " + (100 - v("day")) + "%";
   if (db && (!$("panel").options.length || !$("inv").options.length)) {
@@ -894,11 +882,11 @@ function refresh() {
     num(Math.round(r.kwh * day / 3) / 10) + ' kWh</span><span>Đêm ' +
     num(Math.round(r.kwh * (1-day) / 3) / 10) + ' kWh</span></div>'
   ).join("") + (hot || cold ? "<small>Trung bình mỗi ngày, tính theo tháng 30 ngày.</small>" : "");
-  $("peak").placeholder = v("backup") ? "Bắt buộc" : "Nếu biết";
-  $("peakLabel").textContent = v("backup") ? "Tải dự phòng (kW)" : "Tải đồng thời (kW)";
+  $("peak").placeholder = backupRequired() ? "Bắt buộc" : "Nếu biết";
+  $("peakLabel").textContent = backupRequired() ? "Tải dự phòng (kW)" : "Tải đồng thời (kW)";
   if (!hot || !cold) reason = "Nhập tiền hoặc số điện " +
     (averageOnly ? "trung bình tháng." : !hot && !cold ? "cho từng mùa." : !hot ? "mùa hè." : "mùa đông.");
-  else if (v("backup") && !(v("peak") > 0)) reason = "Nhập tải dự phòng (kW) hoặc chọn không cần dự phòng.";
+  else if (backupRequired() && !(v("peak") > 0)) reason = "Nhập tải dự phòng (kW) hoặc chọn không cần dự phòng.";
   else if (!$("peak").validity.valid) reason = "Kiểm tra công suất tải (kW).";
   else if (!$("limit").validity.valid) reason = "Giới hạn mái từ 1 đến 200 tấm hoặc để trống.";
   if (reason) return calc();
@@ -915,13 +903,13 @@ function refresh() {
     const power = Number(inv.dataset.kw);
     const range = pvRange(inv);
     if (db?.map.get(inv.dataset.key)?.d[5] === "Độc lập") continue;
-    if (v("backup") && power * 0.8 < v("peak")) continue;
+    if (underSized(power)) continue;
     for (let n = 1; n <= (v("limit") || 200); n++) {
       const kw = (n * v("panel")) / 1000;
       if (outside(kw, range)) continue;
       for (const bat of $("bat").options) {
         const cap = +bat.value;
-        if (v("backup") && !cap) continue;
+        if (backupRequired() && !cap) continue;
         if (!db && cap && phase === 3) continue;
         const pair = db && cap && single(db.pairs.filter(r => r[0] === inv.dataset.key && r[1] === bat.dataset.key));
         const maxCount = cap ? Math.min(10, pair?.[3] || 2) : 1;
@@ -930,12 +918,12 @@ function refresh() {
           const storage = cap * count, group = n + "/" + power, key = group + "/" + storage;
           if (!yields.has(group)) yields.set(group, production(kw,power));
           if (!rates.has(key)) rates.set(key, model(kw,storage,power,yields.get(group)));
-          const {rate,saving,clipped} = rates.get(key);
+          const {rate,saving,clipped,night} = rates.get(key);
           const lines = quoteLines(n, kw, inv, bat, count, [], true);
           const total = lines.reduce((sum, [, value]) => sum + value, 0);
           const price = $("km").value !== "" && lines.every(([, x]) => Number.isFinite(x)) && total >= 0 ? total : Infinity;
           list.push({
-            sale:lines[1][1] ?? Infinity, saving, clipped,
+            sale:lines[1][1] ?? Infinity, saving, clipped, night:Math.round(night * 1000),
             n, price, assumed:range.assumed, distance: Math.abs(kw / power * 100 - range.ratio),
             rate,
             storage,
@@ -949,18 +937,25 @@ function refresh() {
       }
     }
   }
-  list.sort(
-    (a, b) =>
-      Number(b.ok) - Number(a.ok) ||
-      (!a.ok ? b.rate - a.rate : 0) ||
-      a.price - b.price ||
-      a.storage - b.storage ||
-      a.n - b.n ||
-      a.power - b.power ||
-      a.sale - b.sale ||
-      a.distance - b.distance,
-  );
-  chosen = selectInverter(list);
+  // Rank by usable night energy after daytime consumption and charging losses.
+  const tie = (a,b) => a.storage - b.storage || a.price - b.price ||
+    a.n - b.n || a.power - b.power || a.sale - b.sale || a.distance - b.distance;
+  list.sort((a,b) => Number(b.ok) - Number(a.ok) ||
+    (!a.ok ? b.rate - a.rate : 0) ||
+    (v("backup") && v("peak") ? a.power - b.power : 0) || tie(a,b));
+  const economy = list[0];
+  const night = list.reduce((best,x) =>
+    (!economy.ok || x.ok) && (x.night > best.night ||
+      (x.night === best.night && (x.rate > best.rate + 1e-9 ||
+        (Math.abs(x.rate-best.rate) < 1e-9 && tie(x,best) < 0)))) ? x : best, economy);
+  $("plans").hidden = !economy || night.night <= economy.night;
+  const useNight = preferNight && !$("plans").hidden;
+  chosen = useNight ? night : economy;
+  for (const id of ["economy","nightPlan"]) {
+    const active = (id === "nightPlan") === useNight;
+    $(id).classList.toggle("on",active);
+    $(id).setAttribute("aria-pressed",String(active));
+  }
   if (!chosen) {
     reason =
       "Chưa có bộ phù hợp tải và giới hạn mái trong danh mục. Kiểm tra lại hoặc chuyển sang tự chọn.";
@@ -1007,7 +1002,8 @@ function estimate(kw, bat) {
         : "Đạt mục tiêu " + v("goal") + "%.";
   const out =
     (v("limit") && v("qty") > v("limit")) ||
-    (v("backup") && (!bat || v("peak") > Number($("inv").selectedOptions[0].dataset.kw) * 0.8));
+    (backupRequired() && !bat) || underSized(+$("inv").selectedOptions[0].dataset.kw);
+  const nightLoad = demand.load.reduce((sum,x) => sum+x,0) * (1-demand.day);
   $("needResult").innerHTML =
     "<small>" +
     (same ? "App đề xuất" : "Đã chỉnh tay") +
@@ -1019,12 +1015,15 @@ function estimate(kw, bat) {
     $("inv").selectedOptions[0].dataset.kw +
     " kW · " +
     (bat ? "Pin lưu trữ " + num(bat) + " kWh" : "Không lưu trữ") +
-    "</b><p>" +
+    "</b><br><small>" + nameOf("inv") + (bat ? " · " + v("nb") + " × " + nameOf("bat") : "") +
+    "</small><p>" +
     text +
     "</p><p>" +
+    (nightLoad > 0 ? "Pin đáp ứng khoảng " + pct(f.night / nightLoad) + " nhu cầu điện đêm cả năm.</p><p>" : "") +
+    (v("backup") === 2 && !v("peak") ? "Chưa xét tải đồng thời. " : "") +
     goal +
-    (out ? " Kiểm tra giới hạn mái hoặc tải dự phòng." : "") +
-    (v("backup") ? " Kiểm tra cổng dự phòng và dòng xả pin." : "") +
+    (out ? " Kiểm tra giới hạn mái hoặc công suất tải." : "") +
+    (backupRequired() ? " Kiểm tra cổng dự phòng và dòng xả pin." : "") +
     (same && !Number.isFinite(chosen.price) ? " Chưa đủ giá để tối ưu chi phí." : "") +
     "</p><small>Ước tính • Chưa xác minh kỹ thuật</small>" +
     (same ? "" : '<button id="restore">Dùng lại đề xuất</button>');
@@ -1062,20 +1061,14 @@ document.oninput = (e) => {
   const x = e.target;
   if (x.closest("dialog, #surveyForm")) return;
   if (x.closest("#seasonFields")) reading(x.id.replace("Kwh", ""), x.id.endsWith("Kwh"));
-  if (x.closest("#needs") || ["panel", "group", "roof"].includes(x.id)) refresh();
+  const automatic = guided && chosen && chosen.inv === $("inv").value &&
+    chosen.n === v("qty") && chosen.bat === $("bat").selectedIndex && chosen.storage === v("bat") * v("nb");
+  if (x.closest("#needs") || ["panel", "group", "roof"].includes(x.id) ||
+      (automatic && ["km","cab"].includes(x.id))) refresh();
   else calc();
 };
 
 async function boot() {
-  const preference = "hdt-inverter-years";
-  try {
-    const years = localStorage.getItem(preference);
-    if (["0","3","5","10"].includes(years)) $("horizon").value = years;
-  } catch {}
-  $("horizon").onchange = () => {
-    try { localStorage.setItem(preference, $("horizon").value); } catch {}
-    if (guided && !document.querySelector("main").hidden) refresh();
-  };
   $("settingsOpen").onclick = () => {
     $("pvSettings").hidden = document.querySelector("main").hidden || !$("inv").options.length;
     $("pvModel").replaceChildren(...Array.from($("inv").options, o => new Option(o.text, o.value)));
@@ -1126,7 +1119,7 @@ $("surveySave").onclick = () => {
   if ($("surveyForm").hidden) return;
   const record = {
     name: $("surveyName").value.trim() || "Khảo sát",
-    time: new Date().toLocaleString("vi-VN"), phase, averageOnly,
+    time: new Date().toLocaleString("vi-VN"), phase, averageOnly, preferNight,
     input: Object.fromEntries(fields.map(id => [id,$(id).value])),
     usage: ["summer","winter"].map(id => {
       const energy = !!readings[id]?.fromKwh;
@@ -1152,6 +1145,7 @@ function openSurvey(r, note) {
     return note.textContent = "Thiếu nhóm khách hoặc thiết bị đã lưu trong bảng giá. Chưa đổi cấu hình.";
   $("archive").close();
   for (const id of [...custom,"disc"]) $(id).value = "";
+  preferNight = !!r.preferNight;
   period(r.averageOnly);
   periodDrafts = {};
   ["summer","winter"].forEach((id,i) => {

@@ -39,22 +39,16 @@
         <a href="bao-gia-nhanh.html?demo=1" id="demo" target="_top">Dùng thử với giá minh họa</a>
       </div>
     <small>Đổi nguồn hoặc cập nhật giá sẽ xóa thông tin đang nhập và các phương án đang so sánh.</small>
-    <label>So chi phí biến tần và tiền điện trong<select id="horizon">
-              <option value="0">Ưu tiên vốn đầu tư thấp nhất</option>
-              <option value="3">3 năm</option>
-              <option value="5" selected>5 năm</option>
-              <option value="10">10 năm</option>
-            </select></label>
     <details id="pvSettings">
       <summary>Giới hạn dàn pin theo biến tần</summary>
       <form id="pvForm">
         <label>Model theo pha đang chọn<select id="pvModel"></select></label>
         <div class="pair">
-          <label>PV tối thiểu (kWp)<input required id="pvMin" type="number" min="0" step="any"></label>
+          <label>PV tối thiểu (% công suất biến tần)<input required id="pvMin" type="number" min="1" step="any"></label>
           <label>PV tối đa (kWp)<input required id="pvMax" type="number" min="0.001" step="any"></label>
         </div>
         <label>Tỷ lệ DC/AC khuyến nghị (%)<input required id="pvRatio" type="number" min="1" step="any"></label>
-        <small>Nhập theo tài liệu của model. Tỷ lệ dùng để ưu tiên khi bằng giá. Không đặt vượt trần PV trong bảng HDT. Lưu trên trình duyệt này. Đặt lại để dùng dữ liệu chung từ THIET_BI nếu có (M–O lần lượt là PV_MIN_KWP, PV_MAX_KWP, DC_AC_PCT, nhập tỷ lệ dạng số như 110).</small>
+        <small>Mặc định tối thiểu 100% nếu chưa có mức riêng. Tỷ lệ khuyến nghị dùng khi các tiêu chí khác bằng nhau. Không đặt vượt trần PV trong bảng HDT. Lưu trên trình duyệt này. Đặt lại để dùng dữ liệu chung từ THIET_BI nếu có (M–O lần lượt là PV_MIN_KWP, PV_MAX_KWP, DC_AC_PCT, nhập tỷ lệ dạng số như 110).</small>
         <div class="row"><button>Lưu giới hạn</button><button type="button" id="pvClear">Đặt lại</button></div>
         <p id="pvNote" role="status"></p>
       </form>
@@ -121,9 +115,10 @@
                 placeholder="Nếu biết"
             /></label>
           </div>
-          <label>Khi mất điện<select id="backup">
-            <option value="0">Không cần dự phòng · Lưới bù tải khi có điện</option>
-            <option value="1">Dự phòng theo tải đồng thời</option>
+          <label>Cách chọn biến tần<select id="backup">
+            <option value="2" selected>Theo tải đồng thời · Không yêu cầu dự phòng</option>
+            <option value="0">Cho lưới bù tải · Không yêu cầu dự phòng</option>
+            <option value="1">Dự phòng toàn bộ tải đồng thời</option>
           </select></label>
           <label
             >Số tấm tối đa trên mái (nếu biết)<input
@@ -134,6 +129,11 @@
               inputmode="numeric"
               placeholder="Chưa giới hạn"
           /></label>
+          <small id="loadRule"></small>
+          <nav id="plans" aria-label="Phương án đề xuất" hidden>
+            <button id="economy">Kinh tế</button>
+            <button id="nightPlan">Ưu tiên ban đêm</button>
+          </nav>
           <div id="needResult" aria-live="polite"></div>
           <details>
             <summary>Điện từng tháng và cách tính</summary>
@@ -371,5 +371,5 @@
   <script src="js/xuat-hdt.js?v=70"></script>
   <script src="js/tai-chinh.js?v=70"></script>
   <script src="js/buc-xa.js?v=72"></script>
-  <script src="js/bao-gia-nhanh.js?v=74"></script>
+  <script src="js/bao-gia-nhanh.js?v=75"></script>
 </html>
